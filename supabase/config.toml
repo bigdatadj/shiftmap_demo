@@ -1,0 +1,14 @@
+# Minimal Supabase CLI config. Run `npx supabase link --project-ref <ref>` to connect your project.
+project_id = "shiftmap-australia"
+
+# RevenueCat calls this without a Supabase login; the function checks its own shared secret instead.
+[functions.revenuecat-webhook]
+verify_jwt = false
+
+# Checks the user's access token itself (works with both legacy and new Supabase API keys).
+[functions.delete-account]
+verify_jwt = false
+
+# Checks the user's access token itself, then re-reads their RevenueCat status.
+[functions.sync-subscription]
+verify_jwt = false
