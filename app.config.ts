@@ -6,6 +6,7 @@ const BUNDLE_ID = process.env.APP_BUNDLE_ID ?? "com.bigdatadj.shiftmap";
 const config: ExpoConfig = {
   name: "ShiftMap",
   slug: "shiftmap-australia",
+  owner: "dajeongkwon",
   scheme: "shiftmap",
   version: "1.0.0",
   orientation: "portrait",
@@ -59,8 +60,8 @@ const config: ExpoConfig = {
   },
   extra: {
     eas: {
-      // `npx eas-cli init` prints this id — paste it here (or set EAS_PROJECT_ID).
-      projectId: process.env.EAS_PROJECT_ID ?? undefined,
+      // Expo project: https://expo.dev/accounts/dajeongkwon/projects/shiftmap-australia
+      projectId: process.env.EAS_PROJECT_ID ?? "7031ef96-6b88-4e5e-ba29-eb8b5d60be84",
     },
   },
 };
