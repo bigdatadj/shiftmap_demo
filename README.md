@@ -43,7 +43,13 @@ supabase/
 
 ---
 
-## 2. Supabase 세팅 (약 20분)
+## 2. Supabase 세팅
+
+> ✅ **완료됨 (2026-11-27):** 프로젝트 `shiftmap` (ref `sncbcrfpiemudaxpeoxq`, 시드니, 무료 플랜)
+> - 마이그레이션 6개 적용, 테이블 8개 모두 RLS 적용, 샘플 공고 18개
+> - 서버 함수 3개 배포: `revenuecat-webhook`, `sync-subscription`, `delete-account`
+> - 아래 1~2단계는 이미 끝났어요. **3~5단계(Redirect URL, 관리자 지정, .env)만 하면 돼요.**
+> - 새 프로젝트를 다시 만들 때만 1~2단계를 따라 하세요.
 
 1. https://supabase.com 에서 새 프로젝트를 만들어요. **리전은 Sydney**(호주 사용자 기준)를 고르세요.
 2. 터미널에서 실행:
@@ -51,7 +57,7 @@ supabase/
    npm install
    npx supabase login
    npx supabase link --project-ref <프로젝트 ref>
-   npx supabase db push                     # migrations 5개 적용 → 테이블 8개 생성
+   npx supabase db push                     # migrations 6개 적용 → 테이블 8개 생성
    npx supabase functions deploy revenuecat-webhook
    npx supabase functions deploy sync-subscription
    npx supabase functions deploy delete-account
