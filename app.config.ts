@@ -1,7 +1,7 @@
 import type { ExpoConfig } from "expo/config";
 
 // 번들 ID / 패키지명은 App Store Connect·Google Play Console에 등록할 값과 똑같이 맞춰야 해요.
-const BUNDLE_ID = process.env.APP_BUNDLE_ID ?? "com.shiftmap.australia";
+const BUNDLE_ID = process.env.APP_BUNDLE_ID ?? "com.bigdatadj.shiftmap";
 
 const config: ExpoConfig = {
   name: "ShiftMap",
@@ -59,7 +59,8 @@ const config: ExpoConfig = {
   },
   extra: {
     eas: {
-      projectId: process.env.EAS_PROJECT_ID,
+      // `npx eas-cli init` prints this id — paste it here (or set EAS_PROJECT_ID).
+      projectId: process.env.EAS_PROJECT_ID ?? undefined,
     },
   },
 };

@@ -96,7 +96,7 @@ supabase/
 
 ### Apple (iOS 필수: 소셜 로그인이 있으면 Apple 로그인도 있어야 심사를 통과해요)
 1. Apple Developer → Identifiers → 앱 Bundle ID에서 **Sign in with Apple**을 켜요.
-2. Supabase → Providers → Apple을 켜고, **Client IDs**에 앱 Bundle ID(`com.shiftmap.australia` 또는 바꾼 값)를 넣어요.
+2. Supabase → Providers → Apple을 켜고, **Client IDs**에 앱 Bundle ID(`com.bigdatadj.shiftmap` 또는 바꾼 값)를 넣어요.
    - 앱은 네이티브 Apple 로그인을 써서 웹용 Services ID와 Secret이 필요 없어요.
 
 ### Google
@@ -148,7 +148,34 @@ supabase/
 
 ---
 
-## 5. 앱 실행
+## 5. 아이폰 + Windows로 첫 실행 (Mac 없이)
+
+> ⚠️ 아이폰 실기기 설치는 **Apple Developer Program(연 $99, 카드 등록)** 가입이 먼저 필요해요. 가입 승인까지 최대 48시간 걸릴 수 있어요.
+
+**Windows에 한 번만 설치:** [Node.js LTS](https://nodejs.org), [Git](https://git-scm.com)
+
+```powershell
+git clone https://github.com/bigdatadj/shiftmap_demo
+cd shiftmap_demo
+npm ci                                   # package-lock 그대로 설치
+copy .env.example .env                   # Supabase 값은 이미 들어 있어요
+
+npx eas-cli@latest login                 # Expo 계정 (무료)
+npx eas-cli@latest init                  # 출력된 projectId를 app.config.ts의 projectId에 붙여넣기
+npx eas-cli@latest device:create         # 아이폰으로 QR 스캔 → 프로필 설치 (기기 등록)
+npx eas-cli@latest build --profile development --platform ios
+```
+
+1. 빌드 중 Apple ID 로그인을 물어보면 로그인하세요. 인증서는 Expo가 자동으로 만들어요.
+2. 빌드가 끝나면(15~30분) 나오는 QR을 아이폰으로 찍어 설치해요.
+3. 아이폰 **설정 → 개인정보 보호 및 보안 → 개발자 모드**를 켜고 재시작해요.
+4. PC에서 `npx expo start`를 실행한 뒤, 아이폰의 ShiftMap 앱에서 PC 서버에 연결해요.
+   - PC와 아이폰이 같은 Wi-Fi에 있어야 해요. 안 되면 `npx expo start --tunnel`을 쓰세요.
+5. 코드를 고치면 앱에 바로 반영돼요. 네이티브 설정(app.config.ts, 패키지 추가)을 바꿨을 때만 다시 빌드하면 돼요.
+
+클라우드 빌드에서 쓰는 Supabase 공개 값은 `eas.json`의 `env`에 들어 있어요. `.env`는 업로드되지 않아요. RevenueCat 키가 생기면 `eas.json`의 `env`에도 같이 추가하세요.
+
+## 5-1. 앱 실행 (공통)
 
 ```bash
 cp .env.example .env                       # 값 채우기
