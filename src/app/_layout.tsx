@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LoginPromptModal } from "@/components/common";
 import { ToastProvider } from "@/components/toast";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { REQUIRE_PHONE_VERIFICATION } from "@/lib/features";
 import { SUIT_FONTS, setFontsReady, suit } from "@/lib/fonts";
 import { LanguageProvider } from "@/lib/i18n";
 import { LocationProvider } from "@/lib/location";
@@ -69,7 +70,8 @@ export default function RootLayout() {
  */
 function RootStack() {
   const { user, roles, initialized } = useAuth();
-  const phoneVerified = !!user?.phone_confirmed_at;
+  // While the phone check is switched off (no SMS provider yet), every signed-in user counts as verified.
+  const phoneVerified = !REQUIRE_PHONE_VERIFICATION || !!user?.phone_confirmed_at;
   const ready = !!user && phoneVerified && roles.length > 0;
 
   useEffect(() => {

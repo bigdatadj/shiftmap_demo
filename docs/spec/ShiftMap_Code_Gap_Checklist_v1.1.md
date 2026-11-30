@@ -30,7 +30,7 @@
 | S-11 | 직장 후기 | 미구현 | — | 10차 |
 | S-12 | 행사·예약·결제·환불 | 미구현 | — | 11차 |
 | S-13 | 가이드·YouTube·공지 | 미구현 | — | 11차 |
-| S-14 | 로그인·휴대폰 인증·언어·알림·고객센터 | 부분 구현 | `src/app/auth.tsx`, `src/app/phone-verify.tsx`, `src/lib/i18n.tsx` | 이메일·Kakao·Google 동작, Apple 설정 대기. 로그인 직후 SMS 인증 화면 완료(문자 발송 서비스 연결 필요, 서버 강제 마이그레이션 승인 대기). 새 기기 재인증·알림·고객센터 없음. 언어 ko/en |
+| S-14 | 로그인·휴대폰 인증·언어·알림·고객센터 | 부분 구현 | `src/app/auth.tsx`, `src/app/phone-verify.tsx`, `src/lib/i18n.tsx` | 이메일·Kakao·Google 동작, Apple 설정 대기. 로그인 직후 SMS 인증 화면 완료 — 현재 꺼둠(`EXPO_PUBLIC_REQUIRE_PHONE_VERIFICATION`, 문자 발송 서비스 연결 후 켜기, 출시 전 필수). 서버 강제 마이그레이션 승인 대기. 새 기기 재인증·알림·고객센터 없음. 언어 ko/en |
 
 ## B. 고용주 앱
 
