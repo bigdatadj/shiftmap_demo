@@ -6,7 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Redirect, router, type Href } from "expo-router";
 import {
-  Bell, Bookmark, Briefcase, ChevronRight, FileText, FileUser, Globe, Map as MapIcon, Menu, MessageCircle, Search, UserRound, type LucideIcon,
+  Bell, Bookmark, Briefcase, ChevronDown, ChevronRight, ChevronUp, FileText, FileUser, Globe, Map as MapIcon, Menu, MessageCircle, Search, UserRound, type LucideIcon,
 } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
@@ -18,7 +18,7 @@ import { useAuth } from "@/lib/auth";
 import { useT, type TKey } from "@/lib/i18n";
 import { sortNewest } from "@/lib/job-browse";
 import { fetchActiveJobs } from "@/lib/jobs-api";
-import { BUSINESS_INFO_URL, PRIVACY_URL, TERMS_URL } from "@/lib/legal";
+import { BUSINESS_INFO, PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { supabaseConfigured } from "@/lib/supabase";
 import { colors, radius, shadow } from "@/lib/theme";
 
@@ -202,20 +202,45 @@ function EmptyLine({ text }: { text: string }) {
 // ---------------------------------------------------------------- footer
 function Footer() {
   const { t } = useT();
+  const [bizOpen, setBizOpen] = useState(false);
   const links: { label: string; url: string }[] = [
     { label: t("terms"), url: TERMS_URL },
     { label: t("privacy"), url: PRIVACY_URL },
-    { label: t("businessInfo"), url: BUSINESS_INFO_URL },
   ].filter((l) => !!l.url);
+  const biz: [TKey, string][] = [
+    ["bizRepresentative", BUSINESS_INFO.representative],
+    ["bizRegistration", BUSINESS_INFO.registrationNumber],
+    ["bizAddress", BUSINESS_INFO.address],
+    ["bizEmail", BUSINESS_INFO.email],
+    ["bizPhone", BUSINESS_INFO.phone],
+  ];
+  const Chevron = bizOpen ? ChevronUp : ChevronDown;
   return (
     <View style={styles.footer}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
         {links.map((l) => (
           <Pressable key={l.label} onPress={() => void Linking.openURL(l.url)} accessibilityRole="link" hitSlop={6}>
             <Text style={styles.footerLink}>{l.label}</Text>
           </Pressable>
         ))}
+        <Pressable
+          onPress={() => setBizOpen((o) => !o)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: bizOpen }}
+          hitSlop={6}
+          style={{ flexDirection: "row", alignItems: "center", gap: 2 }}
+        >
+          <Text style={styles.footerLink}>{t("businessInfo")}</Text>
+          <Chevron size={14} color={colors.mutedForeground} />
+        </Pressable>
       </View>
+      {bizOpen && (
+        <View style={{ gap: 4 }}>
+          {biz.map(([k, v]) => (
+            <Text key={k} style={styles.footerCopy} selectable>{`${t(k)}  ${v}`}</Text>
+          ))}
+        </View>
+      )}
       <Text style={styles.footerCopy}>© Shift Map Australia</Text>
     </View>
   );
