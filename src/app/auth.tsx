@@ -1,23 +1,26 @@
-// Sign in / sign up (web: src/routes/auth.tsx) — Kakao, Apple, Google, email.
+// Sign in / sign up — Kakao, Apple, Google, email. This is the app's first screen: the root layout shows
+// nothing else until the user is signed in and has an account type, then opens the app by itself.
 import * as AppleAuthentication from "expo-apple-authentication";
 import { makeRedirectUri } from "expo-auth-session";
-import { router, useLocalSearchParams } from "expo-router";
-import { Mail, MapPin, X } from "lucide-react-native";
+import { useLocalSearchParams } from "expo-router";
+import { Mail, MapPin } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/components/Text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RoleSelection, type AccountType } from "@/components/common";
-import { Button, Field, H1, Input, Notice, P, Segmented } from "@/components/ui";
-import { useAuth, type Role } from "@/lib/auth";
+import { Button, Field, H1, Input, Loading, Notice, P, Segmented } from "@/components/ui";
+import { useAuth } from "@/lib/auth";
 import { useT, type TKey } from "@/lib/i18n";
 import { logAuthEvent } from "@/lib/jobs-api";
+import { setPostSetupRoute } from "@/lib/onboarding";
 import { AuthCancelledError, appleAvailable, authRedirectUrl, signInWithProvider, type SocialProvider } from "@/lib/oauth";
 import { supabase } from "@/lib/supabase";
 import { colors, radius } from "@/lib/theme";
 
 type Mode = "signin" | "signup";
 type Method = "choose" | "email" | "role";
+type Step = Method | "loading" | "error";
 
 function describeAuthError(err: unknown): { key?: TKey; raw?: string } {
   const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
@@ -37,7 +40,7 @@ function describeAuthError(err: unknown): { key?: TKey; raw?: string } {
 export default function AuthScreen() {
   const { t } = useT();
   const params = useLocalSearchParams<{ mode?: Mode }>();
-  const { user, roles, loading, refreshRoles, signOut } = useAuth();
+  const { user, roles, loading, rolesError, refreshRoles, signOut } = useAuth();
   const [mode, setMode] = useState<Mode>(params.mode === "signup" ? "signup" : "signin");
   const [method, setMethod] = useState<Method>("choose");
   const [role, setRole] = useState<AccountType | null>(null);
@@ -50,7 +53,6 @@ export default function AuthScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [hasApple, setHasApple] = useState(false);
   const lastMethod = useRef<string>("unknown");
-  const handled = useRef(false);
 
   useEffect(() => { void appleAvailable().then(setHasApple); }, []);
 
@@ -60,22 +62,12 @@ export default function AuthScreen() {
     setError(d.key ? t(d.key) : d.raw ?? t("somethingWrong"));
   };
 
-  const close = (rs: Role[]) => {
-    if (handled.current) return;
-    handled.current = true;
-    if (router.canGoBack()) router.back();
-    else router.replace(rs.includes("employer") ? "/dashboard" : "/");
-  };
-
-  // Once signed in: existing accounts leave; accounts without a type must pick one.
-  useEffect(() => {
-    if (!user || loading) return;
-    if (roles.length > 0) { close(roles); return; }
-    const pendingRole = role ?? (user.user_metadata?.account_type as AccountType | undefined);
-    if (pendingRole === "seeker" || pendingRole === "employer") setRole(pendingRole);
-    setMethod("role");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, roles.length, loading]);
+  // Once signed in: complete accounts are let in by the root layout; accounts without a type pick one.
+  // If the account type couldn't be read (offline), never ask for it again — offer a retry instead.
+  const needsAccountType = !!user && !loading && roles.length === 0 && !rolesError;
+  const view: Step = needsAccountType ? "role" : user && rolesError ? "error" : user ? "loading" : method;
+  const metaRole = user?.user_metadata?.account_type as AccountType | undefined;
+  const chosenRole: AccountType | null = role ?? (metaRole === "seeker" || metaRole === "employer" ? metaRole : null);
 
   const switchMode = (m: Mode) => { setMode(m); setMethod("choose"); setError(null); setNotice(null); };
   const needRole = () => {
@@ -135,20 +127,20 @@ export default function AuthScreen() {
   };
 
   const claimRole = async () => {
+    const role = chosenRole;
     if (!user || !role) return;
     setBusy(true); setError(null);
     try {
       const { error: insErr } = await supabase.from("user_roles").insert({ user_id: user.id, role });
       if (insErr) {
+        // Already has a type (e.g. set on another device): reloading it opens the app.
         const existing = await refreshRoles();
         if (existing.length === 0) throw insErr;
-        close(existing);
         return;
       }
       void logAuthEvent("auth.sign_up", (user.app_metadata?.provider as string) ?? lastMethod.current);
-      handled.current = true;
+      setPostSetupRoute(role === "employer" ? "/employer/business" : "/profile");
       await refreshRoles();
-      router.replace(role === "employer" ? "/employer/business" : "/profile");
     } catch {
       setError(t("saveRoleFailed"));
     } finally {
@@ -162,8 +154,9 @@ export default function AuthScreen() {
     setNotice(t("signedOutNoAccount"));
   };
 
-  const title = method === "role" ? t("finishSetup") : mode === "signin" ? t("welcomeBack") : t("createAccount");
-  const subtitle = method === "role" ? t("finishSetupSub") : mode === "signin" ? t("signInSub") : t("signUpSub");
+  const signedIn = view === "role" || view === "loading" || view === "error";
+  const title = signedIn ? t("finishSetup") : mode === "signin" ? t("welcomeBack") : t("createAccount");
+  const subtitle = signedIn ? t("finishSetupSub") : mode === "signin" ? t("signInSub") : t("signUpSub");
   const socialDisabled = busy || !!pending || (mode === "signup" && !role);
 
   return (
@@ -173,14 +166,11 @@ export default function AuthScreen() {
           <View style={styles.top}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <View style={styles.logo}><MapPin size={18} color="#fff" /></View>
-              <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground }}>ShiftMap AU</Text>
+              <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground }}>{t("brandName")}</Text>
             </View>
-            {method !== "role" && (
-              <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} hitSlop={10}><X size={22} color={colors.foreground} /></Pressable>
-            )}
           </View>
 
-          {method !== "role" && (
+          {!signedIn && (
             <Segmented value={mode} onChange={switchMode} options={[{ value: "signin", label: t("signIn") }, { value: "signup", label: t("signUp") }]} />
           )}
 
@@ -189,10 +179,18 @@ export default function AuthScreen() {
             <P muted>{subtitle}</P>
           </View>
 
+          {view === "loading" && <Loading />}
+          {view === "error" && (
+            <View style={{ gap: 10 }}>
+              <Notice tone="error">{t("errNetwork")}</Notice>
+              <Button title={t("retry")} onPress={() => void refreshRoles()} />
+              <Pressable onPress={() => void signOut()}><P small muted style={{ textAlign: "center" }}>{t("signOut")}</P></Pressable>
+            </View>
+          )}
           {error && <Notice tone="error">{error}</Notice>}
           {notice && <Notice tone="success">{notice}</Notice>}
 
-          {mode === "signup" && method !== "role" && (
+          {mode === "signup" && !signedIn && (
             <View style={{ gap: 8 }}>
               <Text style={styles.step}>{t("step1")}</Text>
               <RoleSelection value={role} onChange={(r) => { setRole(r); setError(null); }} />
@@ -201,7 +199,7 @@ export default function AuthScreen() {
             </View>
           )}
 
-          {method === "choose" && (
+          {view === "choose" && (
             <View style={{ gap: 10 }}>
               <Pressable disabled={socialDisabled} onPress={() => social("kakao")} style={[styles.social, { backgroundColor: "#FEE500", borderColor: "#FEE500" }, socialDisabled && styles.disabled]}>
                 <Text style={{ fontSize: 18 }}>💬</Text>
@@ -228,7 +226,7 @@ export default function AuthScreen() {
             </View>
           )}
 
-          {method === "email" && (
+          {view === "email" && (
             <View style={{ gap: 12 }}>
               {mode === "signup" && <Field label={t("fullName")}><Input value={name} onChangeText={setName} placeholder="Jane Doe" autoComplete="name" /></Field>}
               <Field label={t("email")}>
@@ -245,9 +243,9 @@ export default function AuthScreen() {
             </View>
           )}
 
-          {method === "role" && (
+          {view === "role" && (
             <View style={{ gap: 12 }}>
-              <RoleSelection value={role} onChange={setRole} />
+              <RoleSelection value={chosenRole} onChange={setRole} />
               <P small muted>{t("roleLocked")}</P>
               <Button size="lg" loading={busy} disabled={!role} title={t("createMyAccount")} onPress={claimRole} />
               <Pressable onPress={cancelSetup}><P small muted style={{ textAlign: "center" }}>{t("notNowSignOut")}</P></Pressable>

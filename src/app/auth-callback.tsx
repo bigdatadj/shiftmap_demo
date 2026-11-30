@@ -33,8 +33,9 @@ export default function AuthCallback() {
         const { data } = await supabase.auth.getSession();
         if (!data.session) { setFailed(true); return; }
       }
-      // The auth screen finishes setup (account type) or closes itself if the account is complete.
-      router.replace("/auth");
+      // The root layout's login gate takes it from here: complete accounts open the app,
+      // new accounts land on the auth screen to pick an account type.
+      router.replace("/");
     })();
   }, [params.code, params.error_description, url]);
 

@@ -57,7 +57,7 @@
 | 영역 | 상태 | 근거 |
 |---|---|---|
 | 프레임워크·진입점 | 구현됨 | Expo SDK 58, React Native 0.88, expo-router(`src/app`), EAS Build |
-| 역할별 Auth | 부분 구현 | `user_roles` + RLS, 가입 후 1회 선택·변경 불가. 휴대폰 인증 없음 |
+| 역할별 Auth | 부분 구현 | 앱 전체 로그인 필수: 로그인+계정 유형 선택 전에는 로그인 화면만 열림(`src/app/_layout.tsx`, `src/lib/protected-routes.ts`, 새 화면 누락 시 테스트 실패). `user_roles` + RLS, 가입 후 1회 선택·변경 불가. 휴대폰 인증 없음 |
 | 다국어 | 부분 구현 | `src/lib/i18n.tsx` ko/en, 키 누락 시 타입 오류로 차단. 사용자 작성 원문 번역·원문 보기 없음 |
 | ABN·지점·근무지 스키마 | 미구현 | `businesses`(owner 1:N)만 |
 | 공고·지원·제안·메시지 관계 | 부분 구현 | `jobs`↔`applications`(공고당 1회 지원 고유키). 제안·메시지 테이블 없음 |
