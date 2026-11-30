@@ -9,10 +9,11 @@ import { Badge, Button, EmptyState, Loading, P } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { useT } from "@/lib/i18n";
 import { fetchMyApplications } from "@/lib/jobs-api";
+import { seekerStatus } from "@/lib/seeker-status";
 import { colors, radius, shadow } from "@/lib/theme";
 
 export default function Applications() {
-  const { t, appStatus, locale } = useT();
+  const { t, locale } = useT();
   const { user } = useAuth();
   const { data, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ["my-applications", user?.id],
@@ -44,7 +45,10 @@ export default function Applications() {
               {a.jobs?.business} · {a.jobs?.suburb}, {a.jobs?.state} · {new Date(a.created_at).toLocaleDateString(locale)}
             </P>
           </View>
-          <Badge tone={a.status === "Hired" ? "success" : a.status === "Rejected" ? "destructive" : "accent"} label={appStatus(a.status)} />
+          {/* Seekers only see progress states (Product Spec §8.1) — never 불합격 or internal review labels */}
+          {seekerStatus(a.status) && (
+            <Badge tone={seekerStatus(a.status) === "hired" ? "success" : "brand"} label={t(seekerStatus(a.status) === "hired" ? "statusHired" : "statusApplied")} />
+          )}
         </Pressable>
       )}
     />

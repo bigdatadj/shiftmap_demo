@@ -3,6 +3,7 @@
 import { router } from "expo-router";
 import { FileUser, UserRound } from "lucide-react-native";
 import { View } from "react-native";
+import { AppHeader } from "@/components/AppHeader";
 import { SignInCard } from "@/components/common";
 import { Text } from "@/components/Text";
 import { Badge, Button, Card, P } from "@/components/ui";
@@ -13,9 +14,18 @@ import { colors } from "@/lib/theme";
 export default function Resume() {
   const { t } = useT();
   const { user } = useAuth();
-  if (!user) return <SignInCard title={t("signInResume")} />;
+  if (!user) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <AppHeader title={t("tabResume")} />
+        <SignInCard title={t("signInResume")} />
+      </View>
+    );
+  }
   return (
-    <View style={{ flex: 1, padding: 16, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AppHeader title={t("tabResume")} />
+      <View style={{ padding: 20 }}>
       <Card style={{ gap: 12, padding: 20 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
@@ -27,6 +37,7 @@ export default function Resume() {
         <P muted>{t("resumeSoonBody")}</P>
         <Button icon={UserRound} title={t("manageProfile")} onPress={() => router.push("/profile")} />
       </Card>
+      </View>
     </View>
   );
 }

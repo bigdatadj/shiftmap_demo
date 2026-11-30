@@ -3,7 +3,7 @@
 // 근무표(shifts) is out of the first-release scope and hidden for everyone; its files are kept.
 import { Tabs } from "expo-router";
 import type { ColorValue } from "react-native";
-import { Briefcase, CalendarClock, FileText, FileUser, Home, MessageCircle, Search, User, Users } from "lucide-react-native";
+import { Briefcase, CalendarClock, ClipboardList, FileText, Home, LayoutDashboard, MessageSquareText, User, Users } from "lucide-react-native";
 import { useAuth } from "@/lib/auth";
 import { suit } from "@/lib/fonts";
 import { useT, type TKey } from "@/lib/i18n";
@@ -12,8 +12,8 @@ import { colors } from "@/lib/theme";
 type TabName = "index" | "jobs" | "account" | "resume" | "messages" | "applications" | "dashboard" | "applicants" | "shifts";
 
 const ICONS: Record<TabName, typeof Home> = {
-  index: Home, jobs: Search, account: User, resume: FileUser, messages: MessageCircle,
-  applications: FileText, dashboard: Briefcase, applicants: Users, shifts: CalendarClock,
+  index: Home, jobs: Briefcase, account: User, resume: FileText, messages: MessageSquareText,
+  applications: ClipboardList, dashboard: LayoutDashboard, applicants: Users, shifts: CalendarClock,
 };
 const LABELS: Record<TabName, TKey> = {
   index: "tabHome", jobs: "tabJobs", account: "tabAccount", resume: "tabResume", messages: "tabMessages",
@@ -22,7 +22,7 @@ const LABELS: Record<TabName, TKey> = {
 const HEADERS: Partial<Record<TabName, TKey>> = {
   resume: "tabResume", applications: "myApplications", dashboard: "employerDashboard", applicants: "applicants", shifts: "shiftManagement",
 };
-const OWN_HEADER: TabName[] = ["index", "jobs", "account"];
+const OWN_HEADER: TabName[] = ["index", "jobs", "account", "resume"];
 
 const SEEKER_TABS: TabName[] = ["index", "jobs", "account", "resume", "messages"];
 const EMPLOYER_TABS: TabName[] = ["dashboard", "applicants", "messages", "account"];
@@ -37,13 +37,14 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.foreground,
+        tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.subtle,
         tabBarLabelStyle: { fontSize: 11, lineHeight: 14, flexShrink: 0, ...suit("600") },
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
         headerShadowVisible: false,
-        headerStyle: { backgroundColor: colors.background },
-        headerTitleStyle: { color: colors.foreground, ...suit("700") },
+        headerStyle: { backgroundColor: colors.card },
+        headerTitleAlign: "left",
+        headerTitleStyle: { color: colors.foreground, fontSize: 21, ...suit("800") },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >

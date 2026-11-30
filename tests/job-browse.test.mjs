@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   EMPTY_FILTERS, addRecent, filterJobs, matchesCategory, parseRecent, pruneRecent, recentJobs, sortNewest,
 } from "../src/lib/job-browse.ts";
+import { seekerStatus } from "../src/lib/seeker-status.ts";
 
 const DAY = 86_400_000;
 const job = (over) => ({
@@ -69,4 +70,13 @@ test("parseRecent tolerates bad stored data", () => {
   assert.deepEqual(parseRecent("not json"), []);
   assert.deepEqual(parseRecent('{"a":1}'), []);
   assert.deepEqual(parseRecent('[{"id":"x","viewedAt":1},{"id":2}]'), [{ id: "x", viewedAt: 1 }]);
+});
+
+
+test("seekers never see rejection or internal review states", () => {
+  assert.equal(seekerStatus("Submitted"), "applied");
+  assert.equal(seekerStatus("Hired"), "hired");
+  assert.equal(seekerStatus("Rejected"), null);
+  assert.equal(seekerStatus("Reviewed"), null);
+  assert.equal(seekerStatus("Shortlisted"), null);
 });

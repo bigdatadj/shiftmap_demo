@@ -1,16 +1,17 @@
-// 채용공고 — 전체/맞춤/스크랩/최근 본 tabs, two independent search fields, ALL-first category chips,
-// expandable filter panel, list/map toggle (filters kept when switching). Newest first by default.
+// 채용공고 (S-02) — 전체/맞춤/스크랩/최근 본 tabs, two independent search fields, "필터 열기" panel
+// (고용형태/거리/근무시간/최저 시급), ALL-first category chips, list/map toggle that keeps filters.
+// Newest first by default. Layout follows the final UI package; in list mode everything scrolls together.
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
-import { MapPin, Search, SlidersHorizontal, X } from "lucide-react-native";
+import { List, Map as MapIcon, MapPin, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { AppHeader } from "@/components/AppHeader";
 import { SignInCard } from "@/components/common";
 import { JobCard } from "@/components/JobCard";
 import { JobMap } from "@/components/JobMap";
 import { Text } from "@/components/Text";
-import { Chip, EmptyState, Input, Loading, Notice, P, Row, Segmented, Select } from "@/components/ui";
+import { Chip, EmptyState, Input, Loading, Notice, P, Select } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { DISTANCES, EMPLOYMENT_TYPES, SHIFT_TIMES, type ChipKey, type EmploymentType, type Job, type ShiftTime } from "@/lib/domain";
 import { useT } from "@/lib/i18n";
@@ -21,7 +22,7 @@ import { fetchActiveJobs, fetchSavedJobs } from "@/lib/jobs-api";
 import { useLocation } from "@/lib/location";
 import { useRecentJobs } from "@/lib/recent-jobs";
 import { supabaseConfigured } from "@/lib/supabase";
-import { colors, radius } from "@/lib/theme";
+import { colors, radius, shadow } from "@/lib/theme";
 
 type Tab = "all" | "custom" | "scrap" | "recent";
 type ViewMode = "list" | "map";
@@ -66,7 +67,7 @@ export default function Jobs() {
   const source: Job[] = useMemo(() => {
     if (tab === "scrap") return scrap.data ?? [];
     if (tab === "recent") return recentJobs(active.data ?? [], recent);
-    if (tab === "custom") return []; // needs saved preferences (later bundle) — never guessed
+    if (tab === "custom") return []; // needs saved preferences (bundle 03/04) — never guessed
     return sortNewest(active.data ?? []);
   }, [tab, scrap.data, active.data, recent]);
 
@@ -81,13 +82,146 @@ export default function Jobs() {
   const catLabel = (c: CategoryChip) =>
     c === "All" ? "ALL" : c === "Hospitality" ? t("chipHospitality") : c === "Care" ? t("chipCare") : chip(c as ChipKey);
   const empty = tab === "custom" ? t("customEmpty") : tab === "scrap" ? t("scrapEmpty") : tab === "recent" ? t("recentEmpty") : t("noJobs");
+  const filterLabel = `${panelOpen ? t("closeFilters") : t("openFilters")}${panelCount > 0 ? ` · ${panelCount}` : ""}`;
+
+  // Search, filters and chips — shared by list (scrolls with the cards) and map (fixed above the map).
+  const controls = (
+    <View>
+      <View style={styles.block}>
+        <View style={styles.search}>
+          <Search size={18} color={colors.subtle} />
+          <Input
+            value={filters.keyword}
+            onChangeText={(v) => set({ keyword: v })}
+            placeholder={t("searchKeywordField")}
+            accessibilityLabel={t("searchKeywordField")}
+            style={styles.searchInput}
+            returnKeyType="search"
+          />
+          {!!filters.keyword && (
+            <Pressable onPress={() => set({ keyword: "" })} hitSlop={8} accessibilityLabel={t("clear")}><X size={16} color={colors.subtle} /></Pressable>
+          )}
+        </View>
+        <View style={styles.search}>
+          <MapPin size={18} color={colors.subtle} />
+          <Input
+            value={filters.region}
+            onChangeText={(v) => set({ region: v })}
+            placeholder={t("searchRegionField")}
+            accessibilityLabel={t("searchRegionField")}
+            style={styles.searchInput}
+            returnKeyType="search"
+          />
+          {!!filters.region && (
+            <Pressable onPress={() => set({ region: "" })} hitSlop={8} accessibilityLabel={t("clear")}><X size={16} color={colors.subtle} /></Pressable>
+          )}
+        </View>
+
+        <Pressable
+          onPress={() => setPanelOpen((o) => !o)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: panelOpen }}
+          style={({ pressed }) => [styles.filterBtn, (panelOpen || panelCount > 0) && styles.filterBtnOn, pressed && { opacity: 0.85 }]}
+        >
+          <SlidersHorizontal size={17} color={colors.brandStrong} />
+          <Text style={styles.filterText}>{filterLabel}</Text>
+        </Pressable>
+
+        {panelOpen && (
+          <View style={styles.panel}>
+            <View style={styles.panelGrid}>
+              <View style={styles.cell}>
+                <Text style={styles.cellLabel}>{t("employmentTypeLabel")}</Text>
+                <Select<EmploymentType | "any">
+                  compact
+                  value={filters.employmentType ?? "any"}
+                  placeholder={t("employmentTypeLabel")}
+                  options={[{ value: "any", label: t("anyOption") }, ...EMPLOYMENT_TYPES.map((e) => ({ value: e, label: emp(e) }))]}
+                  onChange={(v) => set({ employmentType: v === "any" ? null : v })}
+                />
+              </View>
+              <View style={styles.cell}>
+                <Text style={styles.cellLabel}>{t("distance")}</Text>
+                <Select<string>
+                  compact
+                  value={filters.maxKm === null ? "any" : String(filters.maxKm)}
+                  placeholder={t("distance")}
+                  options={[{ value: "any", label: t("anyOption") }, ...DISTANCES.map((d) => ({ value: String(d), label: `${d} km` }))]}
+                  onChange={(v) => {
+                    if (v !== "any" && !coords) void requestLocation();
+                    set({ maxKm: v === "any" ? null : Number(v) });
+                  }}
+                />
+              </View>
+              <View style={styles.cell}>
+                <Text style={styles.cellLabel}>{t("workHours")}</Text>
+                <Select<ShiftTime | "any">
+                  compact
+                  value={filters.workHours ?? "any"}
+                  placeholder={t("workHours")}
+                  options={[{ value: "any", label: t("anyOption") }, ...SHIFT_TIMES.map((s) => ({ value: s, label: shiftL(s) }))]}
+                  onChange={(v) => set({ workHours: v === "any" ? null : v })}
+                />
+              </View>
+              <View style={styles.cell}>
+                <Text style={styles.cellLabel}>{t("minPay")}</Text>
+                <Select<string>
+                  compact
+                  value={filters.minPay ? String(filters.minPay) : "any"}
+                  placeholder={t("minPay")}
+                  options={[{ value: "any", label: t("anyOption") }, ...MIN_PAYS.map((p) => ({ value: String(p), label: `$${p}+` }))]}
+                  onChange={(v) => set({ minPay: v === "any" ? 0 : Number(v) })}
+                />
+              </View>
+            </View>
+            {hasPanelFilters(filters) && (
+              <Pressable
+                onPress={() => set({ employmentType: null, workHours: null, minPay: 0, maxKm: null })}
+                accessibilityRole="button"
+                style={{ alignSelf: "flex-end" }}
+              >
+                <Text style={styles.reset}>{t("filterReset")}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
+          {CATEGORY_CHIP_KEYS.map((c) => (
+            <Chip key={c} label={catLabel(c)} active={filters.category === c} onPress={() => set({ category: c })} />
+          ))}
+        </ScrollView>
+      </View>
+
+      <View style={styles.toggleWrap}>
+        <View style={styles.toggle} accessibilityRole="tablist">
+          <ToggleOption icon={List} label={t("list")} on={view === "list"} onPress={() => { setView("list"); setActiveId(null); }} />
+          <ToggleOption icon={MapIcon} label={t("map")} on={view === "map"} onPress={() => { setView("map"); setActiveId(null); }} />
+        </View>
+      </View>
+
+      {status === "denied" && filters.maxKm !== null && (
+        <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}><Notice tone="info">{t("locationDenied")}</Notice></View>
+      )}
+    </View>
+  );
+
+  const listHead = (
+    <View style={styles.listHead}>
+      <Text style={styles.listLabel}>
+        {t("jobsListLabel")}
+        {!loading && !needsSignIn && <Text style={styles.listCount}>{`  ${list.length}`}</Text>}
+      </Text>
+      <Text style={styles.sort}>{t("sortNewest")}</Text>
+    </View>
+  );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={["top", "left", "right"]}>
-      {/* Title + top tabs */}
-      <View style={styles.top}>
-        <Text style={styles.title} accessibilityRole="header">{t("tabJobs")}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 18 }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AppHeader title={t("tabJobs")} />
+      {/* Top tabs */}
+      <View style={styles.tabs}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 22, paddingHorizontal: 20 }}>
           {TABS.map((k) => {
             const on = tab === k;
             return (
@@ -105,184 +239,88 @@ export default function Jobs() {
         </ScrollView>
       </View>
 
-      {/* Two independent search conditions */}
-      <View style={styles.searchWrap}>
-        <Row gap={8} style={styles.search}>
-          <Search size={17} color={colors.subtle} />
-          <Input
-            value={filters.keyword}
-            onChangeText={(v) => set({ keyword: v })}
-            placeholder={t("searchKeywordField")}
-            accessibilityLabel={t("searchKeywordField")}
-            style={styles.searchInput}
-            returnKeyType="search"
-          />
-          {!!filters.keyword && (
-            <Pressable onPress={() => set({ keyword: "" })} hitSlop={8} accessibilityLabel={t("clear")}><X size={16} color={colors.subtle} /></Pressable>
-          )}
-        </Row>
-        <Row gap={8} style={styles.search}>
-          <MapPin size={17} color={colors.subtle} />
-          <Input
-            value={filters.region}
-            onChangeText={(v) => set({ region: v })}
-            placeholder={t("searchRegionField")}
-            accessibilityLabel={t("searchRegionField")}
-            style={styles.searchInput}
-            returnKeyType="search"
-          />
-          {!!filters.region && (
-            <Pressable onPress={() => set({ region: "" })} hitSlop={8} accessibilityLabel={t("clear")}><X size={16} color={colors.subtle} /></Pressable>
-          )}
-        </Row>
-      </View>
-
-      {/* Category chips — ALL selected by default */}
-      <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 8 }}>
-          {CATEGORY_CHIP_KEYS.map((c) => (
-            <Chip key={c} label={catLabel(c)} active={filters.category === c} onPress={() => set({ category: c })} />
-          ))}
-        </ScrollView>
-      </View>
-
-      {/* Filter toggle · count · list/map */}
-      <Row style={styles.toolbar}>
-        <Pressable
-          onPress={() => setPanelOpen((o) => !o)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: panelOpen }}
-          style={[styles.filterBtn, (panelOpen || panelCount > 0) && styles.filterBtnOn]}
-        >
-          <SlidersHorizontal size={15} color={panelCount > 0 ? colors.brandStrong : colors.foreground} />
-          <Text style={[styles.filterText, panelCount > 0 && { color: colors.brandStrong }]}>
-            {panelCount > 0 ? t("filtersCount", { n: panelCount }) : t("filters")}
-          </Text>
-        </Pressable>
-        <Text style={styles.count} numberOfLines={1}>
-          {loading ? t("loading") : t("jobsFound", { n: list.length })}
-        </Text>
-        <View style={{ width: 120 }}>
-          <Segmented
-            value={view}
-            onChange={(v) => { setView(v); setActiveId(null); }}
-            options={[{ value: "list", label: t("list") }, { value: "map", label: t("map") }]}
-          />
-        </View>
-      </Row>
-
-      {panelOpen && (
-        <View style={styles.panel}>
-          <View style={styles.panelGrid}>
-            <View style={styles.cell}>
-              <Text style={styles.cellLabel}>{t("employmentTypeLabel")}</Text>
-              <Select<EmploymentType | "any">
-                compact
-                value={filters.employmentType ?? "any"}
-                placeholder={t("employmentTypeLabel")}
-                options={[{ value: "any", label: t("anyOption") }, ...EMPLOYMENT_TYPES.map((e) => ({ value: e, label: emp(e) }))]}
-                onChange={(v) => set({ employmentType: v === "any" ? null : v })}
-              />
-            </View>
-            <View style={styles.cell}>
-              <Text style={styles.cellLabel}>{t("distance")}</Text>
-              <Select<string>
-                compact
-                value={filters.maxKm === null ? "any" : String(filters.maxKm)}
-                placeholder={t("distance")}
-                options={[{ value: "any", label: t("anyOption") }, ...DISTANCES.map((d) => ({ value: String(d), label: `${d} km` }))]}
-                onChange={(v) => {
-                  if (v !== "any" && !coords) void requestLocation();
-                  set({ maxKm: v === "any" ? null : Number(v) });
-                }}
-              />
-            </View>
-            <View style={styles.cell}>
-              <Text style={styles.cellLabel}>{t("workHours")}</Text>
-              <Select<ShiftTime | "any">
-                compact
-                value={filters.workHours ?? "any"}
-                placeholder={t("workHours")}
-                options={[{ value: "any", label: t("anyOption") }, ...SHIFT_TIMES.map((s) => ({ value: s, label: shiftL(s) }))]}
-                onChange={(v) => set({ workHours: v === "any" ? null : v })}
-              />
-            </View>
-            <View style={styles.cell}>
-              <Text style={styles.cellLabel}>{t("minPay")}</Text>
-              <Select<string>
-                compact
-                value={filters.minPay ? String(filters.minPay) : "any"}
-                placeholder={t("minPay")}
-                options={[{ value: "any", label: t("anyOption") }, ...MIN_PAYS.map((p) => ({ value: String(p), label: `$${p}+` }))]}
-                onChange={(v) => set({ minPay: v === "any" ? 0 : Number(v) })}
-              />
-            </View>
-          </View>
-          {hasPanelFilters(filters) && (
-            <Pressable
-              onPress={() => set({ employmentType: null, workHours: null, minPay: 0, maxKm: null })}
-              accessibilityRole="button"
-              style={{ alignSelf: "flex-end" }}
-            >
-              <Text style={styles.reset}>{t("filterReset")}</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
-
-      {status === "denied" && filters.maxKm !== null && (
-        <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}><Notice tone="info">{t("locationDenied")}</Notice></View>
-      )}
-
       {needsSignIn ? (
-        <SignInCard title={t("signInScrap")} />
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
+          {controls}
+          <SignInCard title={t("signInScrap")} />
+        </ScrollView>
       ) : view === "list" ? (
         <FlatList
           data={list}
           keyExtractor={(j) => j.id}
-          contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 10, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={
+            <>
+              {controls}
+              {listHead}
+              {tab === "recent" && list.length > 0 && <P small muted style={{ paddingHorizontal: 20, marginBottom: 10 }}>{t("recentNote")}</P>}
+            </>
+          }
+          contentContainerStyle={{ paddingBottom: 40 }}
+          ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
           refreshControl={<RefreshControl refreshing={active.isRefetching || scrap.isRefetching} onRefresh={refetch} />}
-          renderItem={({ item }) => <JobCard job={item} />}
-          ListHeaderComponent={tab === "recent" && list.length > 0 ? <P small muted>{t("recentNote")}</P> : undefined}
-          ListEmptyComponent={loading ? <Loading /> : failed ? <Notice tone="error">{t("jobsLoadError")}</Notice> : <EmptyState text={empty} />}
+          renderItem={({ item }) => <View style={{ paddingHorizontal: 20 }}><JobCard job={item} /></View>}
+          ListEmptyComponent={
+            <View style={{ paddingHorizontal: 20 }}>
+              {loading ? <Loading /> : failed ? <Notice tone="error">{t("jobsLoadError")}</Notice> : <EmptyState text={empty} />}
+            </View>
+          }
         />
       ) : (
-        <View style={{ flex: 1, padding: 16, paddingTop: 4, gap: 10 }}>
-          <JobMap jobs={list} activeId={activeId} onSelect={setActiveId} style={{ flex: 1 }} />
-          {!loading && list.length === 0 && <Notice tone="info">{empty}</Notice>}
-          {selected && (
-            <View>
-              <Pressable onPress={() => setActiveId(null)} style={styles.closeCard} accessibilityLabel={t("close")}>
-                <X size={14} color={colors.foreground} />
-              </Pressable>
-              <JobCard job={selected} active />
-            </View>
-          )}
+        <View style={{ flex: 1 }}>
+          {controls}
+          <View style={{ flex: 1, paddingHorizontal: 20, paddingBottom: 16, gap: 10 }}>
+            <JobMap jobs={list} activeId={activeId} onSelect={setActiveId} style={{ flex: 1 }} />
+            {!loading && list.length === 0 && <Notice tone="info">{empty}</Notice>}
+            {selected && (
+              <View>
+                <Pressable onPress={() => setActiveId(null)} style={styles.closeCard} accessibilityLabel={t("close")}>
+                  <X size={14} color={colors.foreground} />
+                </Pressable>
+                <JobCard job={selected} active />
+              </View>
+            )}
+          </View>
         </View>
       )}
-    </SafeAreaView>
+    </View>
+  );
+}
+
+function ToggleOption({ icon: Icon, label, on, onPress }: { icon: LucideIcon; label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: on }} style={[styles.toggleOpt, on && styles.toggleOptOn]}>
+      <Icon size={16} color={on ? colors.brandStrong : colors.mutedForeground} />
+      <Text style={[styles.toggleText, on && { color: colors.brandStrong }]}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { paddingHorizontal: 16, paddingTop: 8, gap: 6, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border },
-  title: { fontSize: 22, fontWeight: "800", color: colors.foreground, letterSpacing: -0.4 },
-  tab: { paddingVertical: 10, borderBottomWidth: 2, borderColor: "transparent" },
-  tabOn: { borderColor: colors.foreground },
-  tabText: { fontSize: 15, fontWeight: "600", color: colors.mutedForeground },
-  tabTextOn: { color: colors.foreground, fontWeight: "700" },
-  searchWrap: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
-  search: { paddingHorizontal: 12, borderRadius: radius.lg, backgroundColor: colors.card, height: 46, borderWidth: 1, borderColor: colors.border },
-  searchInput: { flex: 1, borderWidth: 0, paddingLeft: 0, height: 44, backgroundColor: "transparent" },
-  toolbar: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
-  filterBtn: { flexDirection: "row", alignItems: "center", gap: 5, height: 34, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  tabs: { backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border },
+  tab: { paddingVertical: 12, borderBottomWidth: 2.5, borderColor: "transparent" },
+  tabOn: { borderColor: colors.brand },
+  tabText: { fontSize: 15, fontWeight: "700", color: colors.subtle },
+  tabTextOn: { color: colors.foreground, fontWeight: "800" },
+  block: { backgroundColor: colors.card, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16, gap: 10 },
+  search: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, borderRadius: radius.lg, backgroundColor: colors.card, height: 48, borderWidth: 1, borderColor: colors.border },
+  searchInput: { flex: 1, borderWidth: 0, paddingLeft: 0, height: 46, backgroundColor: "transparent" },
+  filterBtn: { height: 50, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.card },
   filterBtnOn: { borderColor: colors.brand, backgroundColor: colors.accent },
-  filterText: { fontSize: 13.5, fontWeight: "600", color: colors.foreground },
-  count: { flex: 1, fontSize: 13, color: colors.mutedForeground },
-  panel: { marginHorizontal: 16, marginBottom: 8, padding: 12, gap: 10, backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border },
+  filterText: { fontSize: 16, fontWeight: "700", color: colors.brandStrong },
+  panel: { padding: 12, gap: 10, backgroundColor: colors.background, borderRadius: radius.xl },
   panelGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   cell: { width: "47%", flexGrow: 1, gap: 4 },
   cellLabel: { fontSize: 12.5, fontWeight: "600", color: colors.mutedForeground },
   reset: { fontSize: 13.5, fontWeight: "600", color: colors.brandStrong, padding: 4 },
+  toggleWrap: { alignItems: "center", paddingTop: 16, paddingBottom: 4 },
+  toggle: { flexDirection: "row", backgroundColor: "#ECF0F5", borderRadius: radius.lg, padding: 4 },
+  toggleOpt: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 22, paddingVertical: 9, borderRadius: radius.md },
+  toggleOptOn: { backgroundColor: colors.card, ...shadow.card },
+  toggleText: { fontSize: 14, fontWeight: "700", color: colors.mutedForeground },
+  listHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 14, paddingBottom: 12 },
+  listLabel: { fontSize: 15, fontWeight: "700", color: colors.foreground },
+  listCount: { fontSize: 15, fontWeight: "700", color: colors.brandStrong },
+  sort: { fontSize: 13, color: colors.mutedForeground },
   closeCard: { position: "absolute", right: 8, top: -10, zIndex: 2, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
 });
