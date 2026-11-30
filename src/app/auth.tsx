@@ -13,7 +13,7 @@ import { Button, Field, H1, Input, Loading, Notice, P, Segmented } from "@/compo
 import { useAuth } from "@/lib/auth";
 import { useT, type TKey } from "@/lib/i18n";
 import { logAuthEvent } from "@/lib/jobs-api";
-import { setPostSetupRoute } from "@/lib/onboarding";
+import { getPendingRole, setPendingRole, setPostSetupRoute } from "@/lib/onboarding";
 import { AuthCancelledError, appleAvailable, authRedirectUrl, signInWithProvider, type SocialProvider } from "@/lib/oauth";
 import { supabase } from "@/lib/supabase";
 import { colors, radius } from "@/lib/theme";
@@ -67,7 +67,7 @@ export default function AuthScreen() {
   const needsAccountType = !!user && !loading && roles.length === 0 && !rolesError;
   const view: Step = needsAccountType ? "role" : user && rolesError ? "error" : user ? "loading" : method;
   const metaRole = user?.user_metadata?.account_type as AccountType | undefined;
-  const chosenRole: AccountType | null = role ?? (metaRole === "seeker" || metaRole === "employer" ? metaRole : null);
+  const chosenRole: AccountType | null = role ?? getPendingRole() ?? (metaRole === "seeker" || metaRole === "employer" ? metaRole : null);
 
   const switchMode = (m: Mode) => { setMode(m); setMethod("choose"); setError(null); setNotice(null); };
   const needRole = () => {
@@ -140,6 +140,7 @@ export default function AuthScreen() {
       }
       void logAuthEvent("auth.sign_up", (user.app_metadata?.provider as string) ?? lastMethod.current);
       setPostSetupRoute(role === "employer" ? "/employer/business" : "/profile");
+      setPendingRole(null);
       await refreshRoles();
     } catch {
       setError(t("saveRoleFailed"));
@@ -150,6 +151,7 @@ export default function AuthScreen() {
 
   const cancelSetup = async () => {
     await signOut();
+    setPendingRole(null);
     setMethod("choose"); setRole(null);
     setNotice(t("signedOutNoAccount"));
   };
@@ -193,7 +195,7 @@ export default function AuthScreen() {
           {mode === "signup" && !signedIn && (
             <View style={{ gap: 8 }}>
               <Text style={styles.step}>{t("step1")}</Text>
-              <RoleSelection value={role} onChange={(r) => { setRole(r); setError(null); }} />
+              <RoleSelection value={role} onChange={(r) => { setRole(r); setPendingRole(r); setError(null); }} />
               <P small muted>{t("roleLocked")}</P>
               <Text style={[styles.step, { marginTop: 6 }]}>{t("step2")}</Text>
             </View>

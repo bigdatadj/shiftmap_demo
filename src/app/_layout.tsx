@@ -63,13 +63,14 @@ export default function RootLayout() {
 }
 
 /**
- * Login-only app: until the user is signed in AND has picked an account type (구직자/고용주),
- * only the auth screen exists. Signing in, finishing setup, signing out or deleting the account
- * flips the guard and expo-router moves to the first allowed screen by itself.
+ * Login-only app. Steps: sign in → verify mobile number → pick account type (구직자/고용주) → app.
+ * Each step is the only screen that exists until it is done; finishing a step, signing out or
+ * deleting the account flips the guards and expo-router moves to the right screen by itself.
  */
 function RootStack() {
   const { user, roles, initialized } = useAuth();
-  const ready = !!user && roles.length > 0;
+  const phoneVerified = !!user?.phone_confirmed_at;
+  const ready = !!user && phoneVerified && roles.length > 0;
 
   useEffect(() => {
     if (initialized) SplashScreen.hide();
@@ -101,7 +102,11 @@ function RootStack() {
           <Stack.Screen key={name} name={name} options={SCREEN_OPTIONS[name]} />
         ))}
       </Stack.Protected>
-      <Stack.Protected guard={!ready}>
+      <Stack.Protected guard={!!user && !phoneVerified}>
+        <Stack.Screen name="phone-verify" options={{ headerShown: false, animation: "fade" }} />
+      </Stack.Protected>
+      {/* Sign in, and later the account-type step (auth.tsx shows it once the phone is verified). */}
+      <Stack.Protected guard={!user || (phoneVerified && roles.length === 0)}>
         <Stack.Screen name="auth" options={{ headerShown: false, animation: "fade" }} />
       </Stack.Protected>
       {/* Deep-link landing pages (OAuth, email links) work in both states. */}
