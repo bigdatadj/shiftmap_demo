@@ -2,7 +2,8 @@
 // On a phone the 7-column grid becomes a day picker + time-block list.
 import { AlertTriangle, Ban, CheckCircle2, Info, Pencil, Plus, RotateCcw, Sparkles, Trash2, UserRoundSearch } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/Text";
 import { PremiumLock, SignInCard, StaffAvatar } from "@/components/common";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Card, Notice, P, Row, Select, Sheet } from "@/components/ui";
@@ -160,7 +161,7 @@ function InsightRow({ i }: { i: Insight }) {
   const L = useWorkforceLabels();
   const text = L.insight(i);
   const Icon = { critical: AlertTriangle, warning: Ban, info: Info, success: CheckCircle2 }[i.level];
-  const tone = { critical: [colors.destructive, colors.destructiveSoft], warning: [colors.warningForeground, colors.warningSoft], info: [colors.brand, "#edf2fe"], success: ["#0b7a48", colors.successSoft] }[i.level];
+  const tone = { critical: [colors.destructive, colors.destructiveSoft], warning: [colors.warningForeground, colors.warningSoft], info: [colors.brand, colors.accent], success: ["#0b7a48", colors.successSoft] }[i.level];
   return (
     <Row gap={10} style={{ alignItems: "flex-start", borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 10 }}>
       <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: tone[1], alignItems: "center", justifyContent: "center" }}><Icon size={14} color={tone[0]} /></View>

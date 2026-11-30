@@ -1,140 +1,275 @@
-// Home (web: src/routes/index.tsx)
+// 홈 (seeker). Order from the handoff spec §3.2:
+// header → banner slides → 4 shortcuts → networking → latest jobs (horizontal) → events → life & work info
+// → workplace reviews → videos → notices (latest 5) → footer.
+// Sections without a data source yet (networking, events, info, reviews, videos, notices) render an
+// honest empty state — no sample content is shown as if it were real.
 import { useQuery } from "@tanstack/react-query";
-import { Redirect, router } from "expo-router";
-import { ArrowRight, Building2, Clock, DollarSign, Globe, MapPin, Search, ShieldCheck, Zap } from "lucide-react-native";
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Redirect, router, type Href } from "expo-router";
+import {
+  Bell, Bookmark, Briefcase, ChevronRight, FileText, FileUser, Globe, Map as MapIcon, Menu, MessageCircle, Search, UserRound, type LucideIcon,
+} from "lucide-react-native";
+import { useState, type ReactNode } from "react";
+import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { JobCard } from "@/components/JobCard";
-import { Button, Card, H2, IconBox, Input, Loading, Notice, P, Row } from "@/components/ui";
+import { JobMiniCard } from "@/components/JobCard";
+import { Text } from "@/components/Text";
+import { Badge, Divider, ListItem, Loading, Notice, Sheet } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
-import { useT } from "@/lib/i18n";
+import { useT, type TKey } from "@/lib/i18n";
+import { sortNewest } from "@/lib/job-browse";
 import { fetchActiveJobs } from "@/lib/jobs-api";
+import { BUSINESS_INFO_URL, PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { supabaseConfigured } from "@/lib/supabase";
-import { useSubscription } from "@/lib/subscription";
-import { colors, radius } from "@/lib/theme";
+import { colors, radius, shadow } from "@/lib/theme";
+
+const LATEST_COUNT = 5;
 
 export default function Home() {
   const { t } = useT();
-  const { isEmployer, user } = useAuth();
-  const { requireAuth } = useSubscription();
-  const [q, setQ] = useState("");
-  const [loc, setLoc] = useState("");
-  const { data: jobs = [], isLoading } = useQuery({ queryKey: ["jobs", "active"], queryFn: fetchActiveJobs, enabled: supabaseConfigured });
+  const { isEmployer } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const jobs = useQuery({ queryKey: ["jobs", "active"], queryFn: fetchActiveJobs, enabled: supabaseConfigured });
 
   if (isEmployer) return <Redirect href="/dashboard" />;
-
-  const features = [
-    { icon: MapPin, title: t("featMapTitle"), body: t("featMapBody") },
-    { icon: DollarSign, title: t("featPayTitle"), body: t("featPayBody") },
-    { icon: Zap, title: t("featFastTitle"), body: t("featFastBody") },
-    { icon: Building2, title: t("featLocalTitle"), body: t("featLocalBody") },
-  ];
-  const trust = [
-    { icon: ShieldCheck, title: t("trustSaferTitle"), body: t("trustSaferBody") },
-    { icon: Clock, title: t("trustShiftTitle"), body: t("trustShiftBody") },
-    { icon: MapPin, title: t("trustLocalTitle"), body: t("trustLocalBody") },
-  ];
+  const latest = sortNewest(jobs.data ?? []).slice(0, LATEST_COUNT);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={["top", "left", "right"]}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
-        {/* Hero */}
-        <View style={styles.hero}>
-          <Row gap={8} style={{ marginBottom: 18 }}>
-            <View style={styles.logo}><MapPin size={18} color="#fff" /></View>
-            <Text style={styles.brand}>ShiftMap AU</Text>
-          </Row>
-          <View style={styles.pill}>
-            <View style={styles.dot} />
-            <Text style={styles.pillText}>{t("heroBadge")}</Text>
-          </View>
-          <Text style={styles.heroTitle}>{t("heroTitle")}</Text>
-          <P muted style={{ marginTop: 10 }}>{t("heroBody")}</P>
+      {/* 1. Header: logo / search / notifications / menu */}
+      <View style={styles.header}>
+        <Text style={styles.logo} accessibilityRole="header">{t("brandName")}</Text>
+        <View style={{ flexDirection: "row", gap: 4 }}>
+          <HeaderIcon icon={Search} label={t("openSearch")} onPress={() => router.push("/jobs")} />
+          <HeaderIcon icon={Bell} label={t("notifications")} onPress={() => router.push("/notifications")} />
+          <HeaderIcon icon={Menu} label={t("allMenu")} onPress={() => setMenuOpen(true)} />
+        </View>
+      </View>
 
-          <Card style={{ marginTop: 18, padding: 10, gap: 8 }}>
-            <Row gap={8} style={styles.searchRow}>
-              <Search size={16} color={colors.mutedForeground} />
-              <Input value={q} onChangeText={setQ} placeholder={t("searchKeyword")} style={styles.searchInput} returnKeyType="search"
-                onSubmitEditing={() => router.push({ pathname: "/jobs", params: { q, loc } })} />
-            </Row>
-            <Row gap={8} style={styles.searchRow}>
-              <MapPin size={16} color={colors.mutedForeground} />
-              <Input value={loc} onChangeText={setLoc} placeholder={t("searchSuburb")} style={styles.searchInput} returnKeyType="search"
-                onSubmitEditing={() => router.push({ pathname: "/jobs", params: { q, loc } })} />
-            </Row>
-            <Button size="lg" title={t("findJobs")} onPress={() => router.push({ pathname: "/jobs", params: { q, loc } })} />
-          </Card>
-          {!user && (
-            <Row style={{ marginTop: 12, justifyContent: "center" }} gap={10}>
-              <Button size="sm" variant="outline" title={t("postJob")} onPress={() => requireAuth("post", () => router.push("/employer/new"))} />
-              <P small muted>{t("freeForBusinesses")}</P>
-            </Row>
+      <ScrollView contentContainerStyle={{ paddingBottom: 32, gap: 28 }}>
+        {!supabaseConfigured && <View style={{ paddingHorizontal: 16 }}><Notice tone="warning">{t("notConfigured")}</Notice></View>}
+
+        {/* 2. Banner slides */}
+        <BannerCarousel />
+
+        {/* 3. Shortcuts */}
+        <View style={styles.quickRow}>
+          <QuickLink icon={Briefcase} label={t("quickJobs")} href="/jobs" />
+          <QuickLink icon={MapIcon} label={t("quickMap")} href={{ pathname: "/jobs", params: { view: "map" } }} />
+          <QuickLink icon={Globe} label={t("quickVisa")} href="/visa-extension" />
+          <QuickLink icon={FileText} label={t("quickApplications")} href="/applications" />
+        </View>
+
+        {/* 4. Networking (bundle 09) */}
+        <Section title={t("networking")} trailing={<Badge tone="muted" label={t("comingSoon")} />}>
+          <View style={styles.softCard}>
+            <Text style={styles.softText}>{t("networkingBody")}</Text>
+          </View>
+        </Section>
+
+        {/* 5. Latest jobs — real post time, newest first */}
+        <Section title={t("latestJobs")} onSeeAll={() => router.push("/jobs")}>
+          {jobs.isLoading ? (
+            <Loading />
+          ) : jobs.isError ? (
+            <Notice tone="error">{t("jobsLoadError")}</Notice>
+          ) : latest.length === 0 ? (
+            <EmptyLine text={t("noJobs")} />
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginHorizontal: -16 }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 4, gap: 10 }}
+            >
+              {latest.map((j) => <JobMiniCard key={j.id} job={j} />)}
+            </ScrollView>
           )}
-        </View>
+        </Section>
 
-        <View style={{ paddingHorizontal: 16, gap: 14 }}>
-          {!supabaseConfigured && <Notice tone="warning">{t("notConfigured")}</Notice>}
+        {/* 6–9. Admin-managed content (bundle 11). Empty until real content is published. */}
+        <Section title={t("homeEvents")}><EmptyLine text={t("homeEventsEmpty")} /></Section>
+        <Section title={t("homeLifeInfo")}><EmptyLine text={t("homeLifeInfoEmpty")} /></Section>
+        <Section title={t("homeReviews")}><EmptyLine text={t("homeReviewsEmpty")} /></Section>
+        <Section title={t("homeVideos")}><EmptyLine text={t("homeVideosEmpty")} /></Section>
 
-          {/* Visa extension banner */}
-          <Pressable onPress={() => router.push("/visa-extension")} style={styles.visaBanner}>
-            <Globe size={22} color={colors.brand} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: "700", fontSize: 15, color: colors.foreground }}>{t("visaBannerTitle")}</Text>
-              <P small muted>{t("visaBannerBody")}</P>
-            </View>
-            <ArrowRight size={18} color={colors.brand} />
-          </Pressable>
+        {/* 10. Notices — latest 5 + 전체보기 once notices exist */}
+        <Section title={t("homeNotices")}><EmptyLine text={t("homeNoticesEmpty")} /></Section>
 
-          {/* Hiring now */}
-          <Row style={{ justifyContent: "space-between", marginTop: 8 }}>
-            <View>
-              <H2>{t("hiringNow")}</H2>
-              <P small muted>{t("hiringNowSub")}</P>
-            </View>
-            <Button size="sm" variant="ghost" title={t("viewAll")} icon={ArrowRight} onPress={() => router.push("/jobs")} />
-          </Row>
-          {isLoading ? <Loading /> : jobs.slice(0, 4).map((j) => <JobCard key={j.id} job={j} />)}
-
-          {/* Features */}
-          <View style={styles.grid}>
-            {features.map((f) => (
-              <Card key={f.title} style={styles.gridItem}>
-                <IconBox icon={f.icon} />
-                <Text style={styles.featTitle}>{f.title}</Text>
-                <P small muted>{f.body}</P>
-              </Card>
-            ))}
-          </View>
-
-          {/* Trust */}
-          {trust.map((f) => (
-            <Card key={f.title} style={{ flexDirection: "row", gap: 12 }}>
-              <f.icon size={22} color={colors.brand} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.featTitle}>{f.title}</Text>
-                <P small muted>{f.body}</P>
-              </View>
-            </Card>
-          ))}
-        </View>
+        <Footer />
       </ScrollView>
+
+      <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </SafeAreaView>
   );
 }
 
+// ---------------------------------------------------------------- header
+function HeaderIcon({ icon: Icon, label, onPress }: { icon: LucideIcon; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6} style={({ pressed }) => [styles.headerIcon, pressed && { backgroundColor: colors.muted }]}>
+      <Icon size={22} color={colors.foreground} strokeWidth={1.9} />
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------- banners
+type Banner = { title: TKey; body: TKey; icon: LucideIcon; tint: string; href: Href };
+const BANNERS: Banner[] = [
+  { title: "bannerMapTitle", body: "bannerMapBody", icon: MapIcon, tint: colors.accent, href: { pathname: "/jobs", params: { view: "map" } } },
+  { title: "bannerVisaTitle", body: "bannerVisaBody", icon: Globe, tint: colors.successSoft, href: "/visa-extension" },
+  { title: "bannerProfileTitle", body: "bannerProfileBody", icon: UserRound, tint: colors.warningSoft, href: "/profile" },
+];
+
+function BannerCarousel() {
+  const { t } = useT();
+  const { width } = useWindowDimensions();
+  const [index, setIndex] = useState(0);
+  const cardW = width - 32;
+  const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const i = Math.round(e.nativeEvent.contentOffset.x / (cardW + 10));
+    setIndex(Math.max(0, Math.min(BANNERS.length - 1, i)));
+  };
+  return (
+    <View style={{ gap: 10 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={cardW + 10}
+        decelerationRate="fast"
+        onMomentumScrollEnd={onEnd}
+        contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
+      >
+        {BANNERS.map((b, i) => (
+          <Pressable
+            key={b.title}
+            onPress={() => router.push(b.href)}
+            accessibilityRole="button"
+            accessibilityLabel={`${t(b.title)}. ${t(b.body)}`}
+            accessibilityHint={t("bannerLabel", { n: i + 1, total: BANNERS.length })}
+            style={[styles.banner, { width: cardW, backgroundColor: b.tint }]}
+          >
+            <View style={{ flex: 1, gap: 6 }}>
+              <Text style={styles.bannerTitle}>{t(b.title)}</Text>
+              <Text style={styles.bannerBody}>{t(b.body)}</Text>
+            </View>
+            <View style={styles.bannerIcon}><b.icon size={26} color={colors.brand} strokeWidth={1.8} /></View>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <View style={styles.dots} accessible accessibilityLabel={t("bannerLabel", { n: index + 1, total: BANNERS.length })}>
+        {BANNERS.map((b, i) => <View key={b.title} style={[styles.dot, i === index && styles.dotOn]} />)}
+      </View>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- shortcuts / sections
+function QuickLink({ icon: Icon, label, href }: { icon: LucideIcon; label: string; href: Href }) {
+  return (
+    <Pressable onPress={() => router.push(href)} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.quick, pressed && { opacity: 0.7 }]}>
+      <View style={styles.quickIcon}><Icon size={24} color={colors.brand} strokeWidth={1.8} /></View>
+      <Text style={styles.quickLabel} numberOfLines={2}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Section({ title, onSeeAll, trailing, children }: { title: string; onSeeAll?: () => void; trailing?: ReactNode; children: ReactNode }) {
+  const { t } = useT();
+  return (
+    <View style={{ paddingHorizontal: 16, gap: 12 }}>
+      <View style={styles.sectionHead}>
+        <Text style={styles.sectionTitle} accessibilityRole="header">{title}</Text>
+        {onSeeAll ? (
+          <Pressable onPress={onSeeAll} accessibilityRole="button" hitSlop={8} style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text style={styles.seeAll}>{t("viewAll")}</Text>
+            <ChevronRight size={16} color={colors.mutedForeground} />
+          </Pressable>
+        ) : trailing}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function EmptyLine({ text }: { text: string }) {
+  return (
+    <View style={styles.softCard}>
+      <Text style={styles.softText}>{text}</Text>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- footer
+function Footer() {
+  const { t } = useT();
+  const links: { label: string; url: string }[] = [
+    { label: t("terms"), url: TERMS_URL },
+    { label: t("privacy"), url: PRIVACY_URL },
+    { label: t("businessInfo"), url: BUSINESS_INFO_URL },
+  ].filter((l) => !!l.url);
+  return (
+    <View style={styles.footer}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+        {links.map((l) => (
+          <Pressable key={l.label} onPress={() => void Linking.openURL(l.url)} accessibilityRole="link" hitSlop={6}>
+            <Text style={styles.footerLink}>{l.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.footerCopy}>© Shift Map Australia</Text>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- full menu
+function MenuSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { t } = useT();
+  const go = (href: Href) => { onClose(); router.push(href); };
+  const items: { icon: LucideIcon; label: TKey; href: Href }[] = [
+    { icon: Briefcase, label: "quickJobs", href: "/jobs" },
+    { icon: MapIcon, label: "quickMap", href: { pathname: "/jobs", params: { view: "map" } } },
+    { icon: Globe, label: "quickVisa", href: "/visa-extension" },
+    { icon: FileText, label: "quickApplications", href: "/applications" },
+    { icon: Bookmark, label: "savedJobs", href: "/saved" },
+    { icon: FileUser, label: "tabResume", href: "/resume" },
+    { icon: UserRound, label: "myProfile", href: "/profile" },
+    { icon: MessageCircle, label: "tabMessages", href: "/messages" },
+  ];
+  return (
+    <Sheet visible={visible} onClose={onClose} title={t("allMenu")}>
+      <View style={{ marginHorizontal: -16 }}>
+        {items.map((it, i) => (
+          <View key={it.label}>
+            {i === 4 && <Divider />}
+            <ListItem icon={it.icon} title={t(it.label)} onPress={() => go(it.href)} right={<ChevronRight size={18} color={colors.subtle} />} />
+          </View>
+        ))}
+      </View>
+    </Sheet>
+  );
+}
+
 const styles = StyleSheet.create({
-  hero: { padding: 20, paddingTop: 12, backgroundColor: colors.mapBg, borderBottomWidth: 1, borderColor: colors.border, marginBottom: 16 },
-  logo: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
-  brand: { fontSize: 17, fontWeight: "800", color: colors.foreground },
-  pill: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderColor: colors.border, backgroundColor: "#ffffffcc", borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.success },
-  pillText: { fontSize: 12, color: colors.mutedForeground, fontWeight: "500" },
-  heroTitle: { marginTop: 14, fontSize: 30, lineHeight: 36, fontWeight: "800", letterSpacing: -0.8, color: colors.foreground },
-  searchRow: { paddingLeft: 10, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md },
-  searchInput: { flex: 1, borderWidth: 0, paddingLeft: 0, backgroundColor: "transparent" },
-  visaBanner: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#edf2fe", borderWidth: 1, borderColor: "#c3d3fa", borderRadius: radius.xl, padding: 14 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
-  gridItem: { width: "48%", flexGrow: 1, gap: 6, padding: 14 },
-  featTitle: { fontSize: 15, fontWeight: "700", color: colors.foreground, marginTop: 4 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 20, paddingRight: 8, height: 52 },
+  logo: { fontSize: 21, fontWeight: "800", color: colors.brand, letterSpacing: -0.5 },
+  headerIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  banner: { minHeight: 132, borderRadius: radius.xxl, padding: 20, flexDirection: "row", alignItems: "center", gap: 12 },
+  bannerTitle: { fontSize: 18, lineHeight: 25, fontWeight: "700", color: colors.foreground, letterSpacing: -0.3 },
+  bannerBody: { fontSize: 14, lineHeight: 20, color: colors.mutedForeground },
+  bannerIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" },
+  dots: { flexDirection: "row", justifyContent: "center", gap: 6 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.input },
+  dotOn: { width: 16, backgroundColor: colors.foreground },
+  quickRow: { flexDirection: "row", marginHorizontal: 16, paddingVertical: 16, backgroundColor: colors.card, borderRadius: radius.xxl, ...shadow.card },
+  quick: { flex: 1, alignItems: "center", gap: 8, paddingHorizontal: 2 },
+  quickIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
+  quickLabel: { fontSize: 13, fontWeight: "600", color: colors.foreground, textAlign: "center" },
+  sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  sectionTitle: { flex: 1, fontSize: 19, fontWeight: "700", color: colors.foreground, letterSpacing: -0.3 },
+  seeAll: { fontSize: 14, color: colors.mutedForeground },
+  softCard: { backgroundColor: colors.card, borderRadius: radius.xl, paddingVertical: 18, paddingHorizontal: 16 },
+  softText: { fontSize: 14, lineHeight: 20, color: colors.mutedForeground },
+  footer: { marginTop: 8, paddingHorizontal: 20, paddingTop: 20, gap: 10, borderTopWidth: 1, borderColor: colors.border },
+  footerLink: { fontSize: 13, fontWeight: "600", color: colors.mutedForeground },
+  footerCopy: { fontSize: 12.5, color: colors.mutedForeground },
 });

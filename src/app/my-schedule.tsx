@@ -1,7 +1,8 @@
 // Staff member's own roster (web: src/routes/my-schedule.tsx) — demo: pick which staff member you are.
 import { Stack, router } from "expo-router";
 import { CalendarClock } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/Text";
 import { StaffAvatar } from "@/components/common";
 import { Badge, Button, Card, EmptyState, Notice, Row, Screen, Select } from "@/components/ui";
 import { useT } from "@/lib/i18n";

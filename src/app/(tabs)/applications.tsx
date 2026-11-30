@@ -2,7 +2,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { FileText } from "lucide-react-native";
-import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, View } from "react-native";
+import { Text } from "@/components/Text";
 import { SignInCard } from "@/components/common";
 import { Badge, Button, EmptyState, Loading, P } from "@/components/ui";
 import { useAuth } from "@/lib/auth";

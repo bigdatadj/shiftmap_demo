@@ -2,7 +2,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { Bookmark, Briefcase, CheckCircle2, Clock, DollarSign, FileText, Flag, Globe, MapPin, ShieldAlert, ShieldCheck, Sparkles, Zap } from "lucide-react-native";
-import { Linking, Pressable, Text, View } from "react-native";
+import { useEffect } from "react";
+import { Linking, Pressable, View } from "react-native";
+import { Text } from "@/components/Text";
 import { JobMap } from "@/components/JobMap";
 import { payText } from "@/components/JobCard";
 import { useToast } from "@/components/toast";
@@ -12,6 +14,7 @@ import type { PremiumFeature } from "@/lib/domain";
 import { useT, type TKey } from "@/lib/i18n";
 import { fetchJobById, fetchSavedJobIds, setSaved } from "@/lib/jobs-api";
 import { useLocation } from "@/lib/location";
+import { useRecentJobs } from "@/lib/recent-jobs";
 import { useSubscription } from "@/lib/subscription";
 import { colors } from "@/lib/theme";
 
@@ -27,6 +30,11 @@ export default function JobDetail() {
   const toast = useToast();
   const qc = useQueryClient();
   const { data: job, isLoading } = useQuery({ queryKey: ["job", id], queryFn: () => fetchJobById(id) });
+  const { recordView } = useRecentJobs();
+  const viewedId = job?.status === "Active" ? job.id : null;
+  useEffect(() => {
+    if (viewedId) recordView(viewedId);
+  }, [viewedId, recordView]);
   const { data: savedIds = [] } = useQuery({ queryKey: ["saved-ids", user?.id], enabled: !!user && isSeeker, queryFn: () => fetchSavedJobIds(user!.id) });
   const saved = !!job && savedIds.includes(job.id);
 
@@ -69,13 +77,10 @@ export default function JobDetail() {
         <Row wrap gap={5}>
           <Badge tone="accent" label={cat(job.category)} />
           <Badge label={emp(job.employmentType)} />
-          {job.visaFriendly && <Badge tone="success" label={t("badgeVisaFriendly")} />}
           {job.noExperience && <Badge label={t("badgeNoExperience")} />}
           {job.weekendAvailable && <Badge label={t("badgeWeekend")} />}
           {job.hiringToday && <Badge tone="warning" icon={Zap} label={t("badgeHiringToday")} />}
           {job.verifiedBusiness && <Badge icon={ShieldCheck} label={t("badgeVerifiedBusiness")} />}
-          {job.abnProvided && <Badge label={t("badgeAbn")} />}
-          {job.visaExtensionPossible && <Badge tone="brand" icon={Globe} label={t("badgeVisaExtensionPossible")} />}
         </Row>
         <H1>{job.title}</H1>
         <P muted style={{ fontSize: 16 }}>{job.business}</P>

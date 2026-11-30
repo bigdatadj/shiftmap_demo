@@ -1,39 +1,72 @@
-// Bottom tabs — same split as the web app's MobileBottomNav (seeker vs employer).
+// Bottom tabs. Seeker: 홈 / 채용공고 / MY / 이력서 / 메시지. Employer: 내 공고 / 지원자 / 메시지 / MY.
+// Screens a role doesn't use stay registered but hidden (href: null) so deep links keep working.
+// 근무표(shifts) is out of the first-release scope and hidden for everyone; its files are kept.
 import { Tabs } from "expo-router";
 import type { ColorValue } from "react-native";
-import { Briefcase, CalendarClock, FileText, Home, MessageCircle, Search, User, Users } from "lucide-react-native";
+import { Briefcase, CalendarClock, FileText, FileUser, Home, MessageCircle, Search, User, Users } from "lucide-react-native";
 import { useAuth } from "@/lib/auth";
-import { useT } from "@/lib/i18n";
+import { suit } from "@/lib/fonts";
+import { useT, type TKey } from "@/lib/i18n";
 import { colors } from "@/lib/theme";
+
+type TabName = "index" | "jobs" | "account" | "resume" | "messages" | "applications" | "dashboard" | "applicants" | "shifts";
+
+const ICONS: Record<TabName, typeof Home> = {
+  index: Home, jobs: Search, account: User, resume: FileUser, messages: MessageCircle,
+  applications: FileText, dashboard: Briefcase, applicants: Users, shifts: CalendarClock,
+};
+const LABELS: Record<TabName, TKey> = {
+  index: "tabHome", jobs: "tabJobs", account: "tabAccount", resume: "tabResume", messages: "tabMessages",
+  applications: "tabApplications", dashboard: "tabDashboard", applicants: "tabApplicants", shifts: "tabShifts",
+};
+const HEADERS: Partial<Record<TabName, TKey>> = {
+  resume: "tabResume", applications: "myApplications", dashboard: "employerDashboard", applicants: "applicants", shifts: "shiftManagement",
+};
+const OWN_HEADER: TabName[] = ["index", "jobs", "account"];
+
+const SEEKER_TABS: TabName[] = ["index", "jobs", "account", "resume", "messages"];
+const EMPLOYER_TABS: TabName[] = ["dashboard", "applicants", "messages", "account"];
+const ALL: TabName[] = ["index", "jobs", "account", "resume", "messages", "applications", "dashboard", "applicants", "shifts"];
 
 export default function TabsLayout() {
   const { t } = useT();
   const { isEmployer } = useAuth();
-  const seeker = !isEmployer;
-  const icon = (I: typeof Home) => ({ color, focused }: { color: ColorValue; focused: boolean }) => (
-    <I size={22} color={String(color)} strokeWidth={focused ? 2.4 : 2} />
-  );
+  const visible = isEmployer ? EMPLOYER_TABS : SEEKER_TABS;
+  // Visible tabs first, in their role's order; the rest are registered hidden.
+  const order = [...visible, ...ALL.filter((n) => !visible.includes(n))];
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.brand,
-        tabBarInactiveTintColor: colors.mutedForeground,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
+        tabBarActiveTintColor: colors.foreground,
+        tabBarInactiveTintColor: colors.subtle,
+        tabBarLabelStyle: { fontSize: 11, lineHeight: 14, flexShrink: 0, ...suit("600") },
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
         headerShadowVisible: false,
         headerStyle: { backgroundColor: colors.background },
-        headerTitleStyle: { fontWeight: "800", color: colors.foreground },
+        headerTitleStyle: { color: colors.foreground, ...suit("700") },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: t("tabHome"), headerShown: false, tabBarIcon: icon(Home), href: seeker ? undefined : null }} />
-      <Tabs.Screen name="jobs" options={{ title: t("tabJobs"), headerShown: false, tabBarIcon: icon(Search), href: seeker ? undefined : null }} />
-      <Tabs.Screen name="applications" options={{ title: t("tabApplications"), headerTitle: t("myApplications"), tabBarIcon: icon(FileText), href: seeker ? undefined : null }} />
-      <Tabs.Screen name="dashboard" options={{ title: t("tabDashboard"), headerTitle: t("employerDashboard"), tabBarIcon: icon(Briefcase), href: isEmployer ? undefined : null }} />
-      <Tabs.Screen name="applicants" options={{ title: t("tabApplicants"), headerTitle: t("applicants"), tabBarIcon: icon(Users), href: isEmployer ? undefined : null }} />
-      <Tabs.Screen name="shifts" options={{ title: t("tabShifts"), headerTitle: t("shiftManagement"), tabBarIcon: icon(CalendarClock), href: isEmployer ? undefined : null }} />
-      <Tabs.Screen name="messages" options={{ title: t("tabMessages"), tabBarIcon: icon(MessageCircle) }} />
-      <Tabs.Screen name="account" options={{ title: t("tabAccount"), headerTitle: t("account"), tabBarIcon: icon(User) }} />
+      {order.map((name) => {
+        const header = HEADERS[name];
+        return (
+          <Tabs.Screen
+            key={name}
+            name={name}
+            options={{
+              title: t(LABELS[name]),
+              tabBarIcon: ({ color, focused }: { color: ColorValue; focused: boolean }) => {
+                const Icon = ICONS[name];
+                return <Icon size={22} color={String(color)} strokeWidth={focused ? 2.3 : 1.8} />;
+              },
+              tabBarAccessibilityLabel: t(LABELS[name]),
+              href: visible.includes(name) ? undefined : null,
+              headerShown: !OWN_HEADER.includes(name),
+              ...(header ? { headerTitle: t(header) } : {}),
+            }}
+          />
+        );
+      })}
     </Tabs>
   );
 }

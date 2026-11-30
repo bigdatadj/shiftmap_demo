@@ -1,5 +1,6 @@
 // Per-day availability editor (web: src/components/workforce/AvailabilityEditor.tsx)
-import { Switch, Text, View } from "react-native";
+import { Switch, View } from "react-native";
+import { Text } from "./Text";
 import { useWorkforceLabels } from "@/lib/workforce/labels";
 import { DAYS, fmtHour, type Availability } from "@/lib/workforce/types";
 import { useT } from "@/lib/i18n";

@@ -1,11 +1,12 @@
-// Small UI kit matching the web app's shadcn look (cobalt brand, rounded cards, soft borders).
+// Small UI kit — Toss-style tokens from src/lib/theme.ts, SUIT via components/Text.
 import { Check, ChevronDown, X } from "lucide-react-native";
 import { useState, type ComponentType, type ReactNode } from "react";
 import {
-  ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View,
-  type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
+  ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from "react-native";
+import { Text } from "./Text";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { suit } from "@/lib/fonts";
 import { colors, radius, shadow } from "@/lib/theme";
 
 // ---------------------------------------------------------------- layout
@@ -118,7 +119,7 @@ const BADGE: Record<Tone, { bg: string; fg: string; border: string }> = {
   muted: { bg: colors.muted, fg: colors.mutedForeground, border: colors.muted },
   success: { bg: colors.successSoft, fg: "#0b7a48", border: "#b8e6cf" },
   warning: { bg: colors.warningSoft, fg: colors.warningForeground, border: "#f5d59a" },
-  brand: { bg: "#edf2fe", fg: colors.brand, border: "#c3d3fa" },
+  brand: { bg: colors.accent, fg: colors.brandStrong, border: colors.accent },
   destructive: { bg: colors.destructiveSoft, fg: colors.destructive, border: "#f6c2c2" },
 };
 
@@ -145,6 +146,7 @@ export function Input(props: TextInputProps & { multiline?: boolean }) {
       onBlur={(e) => { setFocus(false); props.onBlur?.(e); }}
       style={[
         styles.input,
+        suit("400"),
         props.multiline && { height: undefined, minHeight: 96, paddingTop: 10, textAlignVertical: "top" },
         focus && { borderColor: colors.brand },
         props.style,
@@ -190,8 +192,8 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   return (
     <View style={styles.segmented}>
       {options.map((o) => (
-        <Pressable key={o.value} onPress={() => onChange(o.value)} style={[styles.segment, value === o.value && { backgroundColor: colors.brand }]}>
-          <Text style={[styles.segmentText, value === o.value && { color: "#fff" }]}>{o.label}</Text>
+        <Pressable key={o.value} accessibilityRole="tab" accessibilityState={{ selected: value === o.value }} onPress={() => onChange(o.value)} style={[styles.segment, value === o.value && styles.segmentActive]}>
+          <Text style={[styles.segmentText, value === o.value && { color: colors.foreground }]}>{o.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -267,7 +269,7 @@ export function Notice({ tone = "info", icon: Icon, children }: { tone?: "info" 
   const t = {
     info: { bg: colors.muted, border: colors.border, fg: colors.foreground },
     warning: { bg: colors.warningSoft, border: "#f5d59a", fg: colors.warningForeground },
-    brand: { bg: "#edf2fe", border: "#c3d3fa", fg: colors.foreground },
+    brand: { bg: colors.accent, border: colors.accent, fg: colors.foreground },
     success: { bg: colors.successSoft, border: "#b8e6cf", fg: "#0b5c37" },
     error: { bg: colors.destructiveSoft, border: "#f6c2c2", fg: "#9b1c1c" },
   }[tone];
@@ -310,7 +312,7 @@ export function Stat({ icon: Icon, label, value }: { icon: ComponentType<{ size?
 
 export function IconBox({ icon: Icon, tone = "accent" }: { icon: ComponentType<{ size?: number; color?: string }>; tone?: "accent" | "brand" }) {
   return (
-    <View style={[styles.iconBox, tone === "brand" && { backgroundColor: "#edf2fe" }]}>
+    <View style={[styles.iconBox, tone === "brand" && { backgroundColor: colors.accent }]}>
       <Icon size={18} color={tone === "brand" ? colors.brand : colors.accentForeground} />
     </View>
   );
@@ -334,7 +336,7 @@ export function ListItem({ title, subtitle, onPress, icon: Icon, right, destruct
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   padded: { padding: 16, gap: 14 },
-  card: { backgroundColor: colors.card, borderRadius: radius.xxl, borderWidth: 1, borderColor: colors.border, padding: 16, ...shadow.card },
+  card: { backgroundColor: colors.card, borderRadius: radius.xxl, padding: 16, ...shadow.card },
   h1: { fontSize: 26, fontWeight: "800", color: colors.foreground, letterSpacing: -0.6 },
   h2: { fontSize: 19, fontWeight: "700", color: colors.foreground, letterSpacing: -0.3 },
   h3: { fontSize: 16, fontWeight: "700", color: colors.foreground },
@@ -350,10 +352,11 @@ const styles = StyleSheet.create({
   checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: colors.input, alignItems: "center", justifyContent: "center" },
   chip: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: radius.pill, paddingHorizontal: 12, height: 34 },
   chipText: { fontSize: 13, fontWeight: "600", color: colors.foreground },
-  segmented: { flexDirection: "row", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 3 },
-  segment: { flex: 1, paddingVertical: 8, borderRadius: radius.md, alignItems: "center" },
+  segmented: { flexDirection: "row", backgroundColor: colors.muted, borderRadius: radius.lg, padding: 3 },
+  segment: { flex: 1, paddingVertical: 7, borderRadius: radius.md, alignItems: "center" },
+  segmentActive: { backgroundColor: colors.card, ...shadow.card },
   segmentText: { fontSize: 14, fontWeight: "600", color: colors.mutedForeground },
-  backdrop: { flex: 1, backgroundColor: "rgba(8,20,49,0.35)" },
+  backdrop: { flex: 1, backgroundColor: "rgba(25,31,40,0.4)" },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
   sheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   option: { flexDirection: "row", alignItems: "center", paddingHorizontal: 18, paddingVertical: 15, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },

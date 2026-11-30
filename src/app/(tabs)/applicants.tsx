@@ -2,7 +2,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Mail, Phone, Users } from "lucide-react-native";
 import { useState } from "react";
-import { FlatList, Linking, Pressable, RefreshControl, Text, View } from "react-native";
+import { FlatList, Linking, Pressable, RefreshControl, View } from "react-native";
+import { Text } from "@/components/Text";
 import { SignInCard } from "@/components/common";
 import { useToast } from "@/components/toast";
 import { Badge, Card, EmptyState, Loading, P, Row, Sheet } from "@/components/ui";

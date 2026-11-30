@@ -2,7 +2,8 @@
 import { Stack } from "expo-router";
 import { Pencil, Plus, RotateCcw, Trash2 } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
+import { Text } from "@/components/Text";
 import { AvailabilityEditor } from "@/components/AvailabilityEditor";
 import { StaffAvatar } from "@/components/common";
 import { useToast } from "@/components/toast";

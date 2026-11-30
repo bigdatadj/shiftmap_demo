@@ -1,9 +1,10 @@
 // Employer dashboard (web: src/routes/employer.index.tsx + DashboardWorkforce)
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Briefcase, CalendarClock, Clock, Plus, Users } from "lucide-react-native";
-import { useMemo, useState } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Briefcase, Clock, Plus, Users } from "lucide-react-native";
+import { useState } from "react";
+import { Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Text } from "@/components/Text";
 import { SignInCard } from "@/components/common";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Card, Divider, H2, Loading, P, Row, Stat } from "@/components/ui";
@@ -13,8 +14,6 @@ import { useT } from "@/lib/i18n";
 import { fetchMyJobs, jobErrorCode, setJobStatus } from "@/lib/jobs-api";
 import { useSubscription } from "@/lib/subscription";
 import { colors } from "@/lib/theme";
-import { coverage, hoursFor } from "@/lib/workforce/scheduler";
-import { useWorkforce } from "@/lib/workforce/store";
 
 export default function Dashboard() {
   const { t, jobStatus, emp } = useT();
@@ -22,7 +21,6 @@ export default function Dashboard() {
   const { plan, openPaywall } = useSubscription();
   const toast = useToast();
   const qc = useQueryClient();
-  const wf = useWorkforce();
   const [busyId, setBusyId] = useState<string | null>(null);
   const { data: jobs = [], isLoading, refetch, isRefetching } = useQuery({
     queryKey: ["jobs", "mine", user?.id],
@@ -36,9 +34,6 @@ export default function Dashboard() {
   const openCount = active + pending;
   const limit = plan.activeJobLimit || 1;
 
-  const cov = useMemo(() => coverage(wf.employees, wf.shifts, wf.requirements), [wf.employees, wf.shifts, wf.requirements]);
-  const short = cov.filter((c) => c.assigned < c.required).length;
-  const totalHours = wf.employees.reduce((n, e) => n + hoursFor(e.id, wf.shifts), 0);
 
   if (!user) return <SignInCard title={t("onlyEmployers")} />;
   if (isLoading) return <Loading />;
@@ -74,19 +69,6 @@ export default function Dashboard() {
         <Button size="sm" icon={Plus} title={t("postJob")} onPress={post} />
       </Row>
 
-      <Pressable onPress={() => router.push("/shifts")}>
-        <Card style={{ gap: 8 }}>
-          <Row style={{ justifyContent: "space-between" }}>
-            <Row gap={8}><CalendarClock size={18} color={colors.brand} /><Text style={{ fontWeight: "700", fontSize: 15, color: colors.foreground }}>{t("workforce")}</Text></Row>
-            <Badge tone={short && wf.shifts.length ? "destructive" : "success"} label={short && wf.shifts.length ? t("understaffedN", { n: short }) : t("fullyStaffed")} />
-          </Row>
-          <Row gap={6} wrap>
-            <Badge label={t("employeesN", { n: wf.employees.length })} />
-            <Badge label={t("shiftsN", { n: wf.shifts.length })} />
-            <Badge label={t("labourHours", { n: totalHours })} />
-          </Row>
-        </Card>
-      </Pressable>
 
       <H2 style={{ marginTop: 4 }}>{t("hiring")}</H2>
       <Row gap={10}>

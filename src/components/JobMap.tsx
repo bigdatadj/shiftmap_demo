@@ -2,7 +2,8 @@
 import { router } from "expo-router";
 import { LocateFixed } from "lucide-react-native";
 import { useEffect, useMemo, useRef } from "react";
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Text } from "./Text";
 import MapView, { Marker, type Region } from "react-native-maps";
 import type { Job } from "@/lib/domain";
 import { useT } from "@/lib/i18n";

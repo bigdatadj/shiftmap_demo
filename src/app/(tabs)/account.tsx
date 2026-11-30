@@ -1,23 +1,27 @@
-// "My" tab: profile links, plan, language, legal links, sign out, account deletion (Apple requires in-app deletion).
+// MY tab. Seeker: blue greeting area + 3 cards (맞춤공고 / 내프로필 / 받은 연락) — no application,
+// interview or hire counts on top. 지원 현황 is its own row below. Employer: business, plan, settings.
+// Language, legal links, sign out and in-app account deletion (Apple 5.1.1(v)) for everyone.
+// 근무표 links (my schedule / availability / staff) are hidden: out of the first-release scope.
 import { useQueryClient } from "@tanstack/react-query";
 import Constants from "expo-constants";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import {
-  Bookmark, Building2, CalendarClock, ChevronRight, CreditCard, FileText, Globe, Languages, LogIn, LogOut, ShieldCheck, Trash2, UserRound, Users,
+  Bookmark, Building2, ChevronRight, CreditCard, FileText, FileUser, Globe, Languages, LogIn, LogOut, MessageCircle, ShieldCheck, Sparkles, Trash2, UserRound,
+  type LucideIcon,
 } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, Linking, ScrollView, Text, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Text } from "@/components/Text";
 import { useToast } from "@/components/toast";
-import { Badge, Button, Card, Divider, ListItem, P, Segmented } from "@/components/ui";
+import { Badge, Card, Divider, ListItem, P, Segmented } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { useT } from "@/lib/i18n";
 import { logAuthEvent } from "@/lib/jobs-api";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { useSubscription } from "@/lib/subscription";
 import { functionsUrl, supabase } from "@/lib/supabase";
-import { colors } from "@/lib/theme";
-
-const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL ?? "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
-const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? "";
+import { colors, radius, shadow } from "@/lib/theme";
 
 export default function Account() {
   const { t, lang, setLang } = useT();
@@ -25,8 +29,12 @@ export default function Account() {
   const { planName, isPremium, openPaywall } = useSubscription();
   const toast = useToast();
   const qc = useQueryClient();
+  const insets = useSafeAreaInsets();
   const [deleting, setDeleting] = useState(false);
-  const chevron = <ChevronRight size={18} color={colors.mutedForeground} />;
+  const chevron = <ChevronRight size={18} color={colors.subtle} />;
+  const name = user
+    ? ((user.user_metadata?.full_name as string | undefined) || (user.user_metadata?.name as string | undefined) || user.email?.split("@")[0] || "")
+    : "";
 
   const doSignOut = async () => {
     void logAuthEvent("auth.sign_out", (user?.app_metadata?.provider as string) ?? "unknown");
@@ -62,67 +70,120 @@ export default function Account() {
     ]);
   };
 
+  const showSeekerCards = !isEmployer; // guests see the seeker layout too
   return (
-    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
-      <Card style={{ gap: 6 }}>
+    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 40 }}>
+      {/* Blue greeting / profile area */}
+      <View style={[styles.hero, { paddingTop: insets.top + 16 }, showSeekerCards && { paddingBottom: 56 }]}>
+        <Text style={styles.heroLabel} accessibilityRole="header">{t("tabAccount")}</Text>
         {user ? (
           <>
-            <P small muted>{t("signedInAs")}</P>
-            <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }} numberOfLines={1}>{user.email ?? (user.user_metadata?.full_name as string) ?? user.id}</Text>
-            <View style={{ flexDirection: "row", gap: 6, marginTop: 4 }}>
-              <Badge tone="accent" label={isEmployer ? t("roleEmployer") : isSeeker ? t("roleSeeker") : "—"} />
-              <Badge tone={isPremium ? "brand" : "muted"} label={planName} />
-              {isAdmin && <Badge tone="warning" icon={ShieldCheck} label="Admin" />}
+            <Text style={styles.heroTitle} numberOfLines={1}>{t("myHello", { name })}</Text>
+            <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
+              <HeroChip label={isEmployer ? t("roleEmployer") : isSeeker ? t("roleSeeker") : "—"} />
+              <HeroChip label={planName} />
+              {isAdmin && <HeroChip label="Admin" />}
             </View>
           </>
         ) : (
-          <>
-            <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground }}>{t("guest")}</Text>
-            <P small muted>{t("guestSub")}</P>
-            <Button title={`${t("signIn")} / ${t("signUp")}`} icon={LogIn} onPress={() => router.push("/auth")} style={{ marginTop: 8 }} />
-          </>
+          <Pressable onPress={() => router.push("/auth")} accessibilityRole="button" style={styles.heroSignIn}>
+            <Text style={styles.heroTitle}>{t("myHelloGuest")}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 }}>
+              <LogIn size={16} color="#fff" />
+              <Text style={styles.heroLink}>{`${t("signIn")} / ${t("signUp")}`}</Text>
+            </View>
+          </Pressable>
         )}
-      </Card>
+      </View>
 
-      {user && (
-        <Card style={{ padding: 0, overflow: "hidden" }}>
-          {isSeeker && <ListItem icon={UserRound} title={t("myProfile")} onPress={() => router.push("/profile")} right={chevron} />}
-          {isEmployer && <ListItem icon={Building2} title={t("businessProfile")} onPress={() => router.push("/employer/business")} right={chevron} />}
-          {isEmployer && <ListItem icon={Users} title={t("staff")} onPress={() => router.push("/employer/staff")} right={chevron} />}
-          {isSeeker && <ListItem icon={Bookmark} title={t("savedJobs")} onPress={() => router.push("/saved")} right={chevron} />}
-          {isSeeker && <ListItem icon={CalendarClock} title={t("mySchedule")} onPress={() => router.push("/my-schedule")} right={chevron} />}
-          {isSeeker && <ListItem icon={CalendarClock} title={t("myAvailability")} onPress={() => router.push("/my-availability")} right={chevron} />}
-          <Divider />
-          <ListItem icon={CreditCard} title={t("planAndBilling")} subtitle={t("currentPlan", { plan: planName })} onPress={() => openPaywall()} right={chevron} />
-          {isAdmin && <ListItem icon={ShieldCheck} title={t("admin")} onPress={() => router.push("/admin")} right={chevron} />}
-        </Card>
-      )}
-
-      <Card style={{ padding: 0, overflow: "hidden" }}>
-        <ListItem icon={Globe} title={t("visaExtensionJobs")} onPress={() => router.push("/visa-extension")} right={chevron} />
-        <Divider />
-        <View style={{ padding: 16, gap: 10 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Languages size={19} color={colors.foreground} />
-            <Text style={{ fontSize: 15, fontWeight: "500", color: colors.foreground }}>{t("language")}</Text>
+      <View style={{ paddingHorizontal: 16, gap: 14, marginTop: showSeekerCards ? -40 : 16 }}>
+        {/* 3 cards: 맞춤공고 / 내프로필 / 받은 연락 (no counts) */}
+        {showSeekerCards && (
+          <View style={styles.cardRow}>
+            <ActionCard icon={Sparkles} label={t("myCardCustom")} href={{ pathname: "/jobs", params: { tab: "custom" } }} />
+            <ActionCard icon={UserRound} label={t("myCardProfile")} href="/profile" />
+            <ActionCard icon={MessageCircle} label={t("myCardContacts")} href="/messages" />
           </View>
-          <Segmented value={lang} onChange={setLang} options={[{ value: "ko", label: "한국어" }, { value: "en", label: "English" }]} />
-        </View>
-      </Card>
-
-      <Card style={{ padding: 0, overflow: "hidden" }}>
-        <ListItem icon={FileText} title={t("terms")} onPress={() => Linking.openURL(TERMS_URL)} right={chevron} />
-        {!!PRIVACY_URL && <ListItem icon={ShieldCheck} title={t("privacy")} onPress={() => Linking.openURL(PRIVACY_URL)} right={chevron} />}
-        {user && (
-          <>
-            <Divider />
-            <ListItem icon={LogOut} title={t("signOut")} onPress={doSignOut} />
-            <ListItem icon={Trash2} title={deleting ? t("pleaseWait") : t("deleteAccount")} destructive onPress={deleting ? undefined : confirmDelete} />
-          </>
         )}
-      </Card>
 
-      <P small muted style={{ textAlign: "center" }}>{t("version", { v: Constants.expoConfig?.version ?? "1.0.0" })}</P>
+        {user && isSeeker && (
+          <Card style={styles.group}>
+            <ListItem icon={FileText} title={t("applicationStatus")} onPress={() => router.push("/applications")} right={chevron} />
+            <ListItem icon={FileUser} title={t("tabResume")} onPress={() => router.push("/resume")} right={chevron} />
+            <ListItem icon={Bookmark} title={t("savedJobs")} onPress={() => router.push("/saved")} right={chevron} />
+            <ListItem icon={Globe} title={t("visaExtensionJobs")} onPress={() => router.push("/visa-extension")} right={chevron} />
+          </Card>
+        )}
+
+        {user && isEmployer && (
+          <Card style={styles.group}>
+            <ListItem icon={Building2} title={t("businessProfile")} onPress={() => router.push("/employer/business")} right={chevron} />
+          </Card>
+        )}
+
+        {user && (
+          <Card style={styles.group}>
+            <ListItem icon={CreditCard} title={t("planAndBilling")} subtitle={t("currentPlan", { plan: planName })} onPress={() => openPaywall()} right={isPremium ? <Badge tone="brand" label={planName} /> : chevron} />
+            {isAdmin && <ListItem icon={ShieldCheck} title={t("admin")} onPress={() => router.push("/admin")} right={chevron} />}
+          </Card>
+        )}
+
+        <Card style={[styles.group, { paddingBottom: 6 }]}>
+          <View style={{ padding: 16, gap: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Languages size={19} color={colors.foreground} />
+              <Text style={{ fontSize: 15, fontWeight: "500", color: colors.foreground }}>{t("language")}</Text>
+            </View>
+            <Segmented value={lang} onChange={setLang} options={[{ value: "ko", label: "한국어" }, { value: "en", label: "English" }]} />
+          </View>
+        </Card>
+
+        <Card style={styles.group}>
+          <ListItem icon={FileText} title={t("terms")} onPress={() => void Linking.openURL(TERMS_URL)} right={chevron} />
+          {!!PRIVACY_URL && <ListItem icon={ShieldCheck} title={t("privacy")} onPress={() => void Linking.openURL(PRIVACY_URL)} right={chevron} />}
+          {user && (
+            <>
+              <Divider />
+              <ListItem icon={LogOut} title={t("signOut")} onPress={doSignOut} />
+              <ListItem icon={Trash2} title={deleting ? t("pleaseWait") : t("deleteAccount")} destructive onPress={deleting ? undefined : confirmDelete} />
+            </>
+          )}
+        </Card>
+
+        <P small muted style={{ textAlign: "center" }}>{t("version", { v: Constants.expoConfig?.version ?? "1.0.0" })}</P>
+      </View>
     </ScrollView>
   );
 }
+
+function HeroChip({ label }: { label: string }) {
+  return (
+    <View style={styles.heroChip}>
+      <Text style={styles.heroChipText}>{label}</Text>
+    </View>
+  );
+}
+
+function ActionCard({ icon: Icon, label, href }: { icon: LucideIcon; label: string; href: Href }) {
+  return (
+    <Pressable onPress={() => router.push(href)} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.actionCard, pressed && { opacity: 0.85 }]}>
+      <View style={styles.actionIcon}><Icon size={22} color={colors.brand} strokeWidth={1.9} /></View>
+      <Text style={styles.actionLabel} numberOfLines={2}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { backgroundColor: colors.brand, paddingHorizontal: 20, paddingBottom: 24, gap: 4 },
+  heroLabel: { fontSize: 15, fontWeight: "700", color: "#fff", opacity: 0.9, marginBottom: 10 },
+  heroTitle: { fontSize: 22, fontWeight: "800", color: "#fff", letterSpacing: -0.4 },
+  heroSignIn: { paddingVertical: 2 },
+  heroLink: { fontSize: 15, fontWeight: "600", color: "#fff" },
+  heroChip: { backgroundColor: "rgba(255,255,255,0.2)", borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  heroChipText: { fontSize: 12.5, fontWeight: "600", color: "#fff" },
+  cardRow: { flexDirection: "row", gap: 10 },
+  actionCard: { flex: 1, alignItems: "center", gap: 8, paddingVertical: 18, paddingHorizontal: 6, backgroundColor: colors.card, borderRadius: radius.xl, ...shadow.card },
+  actionIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
+  actionLabel: { fontSize: 14, fontWeight: "700", color: colors.foreground, textAlign: "center" },
+  group: { padding: 0, overflow: "hidden" },
+});

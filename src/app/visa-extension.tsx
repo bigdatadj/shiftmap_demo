@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Stack, router } from "expo-router";
 import { AlertTriangle, BedDouble, Bus, CheckCircle2, Globe, MapPin, ShieldCheck } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Text } from "@/components/Text";
 import { JobMap } from "@/components/JobMap";
 import { payText } from "@/components/JobCard";
 import { Badge, Button, Card, Chip, H1, H2, Loading, Notice, P, Row, Screen, Select } from "@/components/ui";
@@ -48,7 +49,7 @@ export default function VisaExtension() {
   return (
     <Screen padded={false}>
       <Stack.Screen options={{ title: t("visaExtensionJobs") }} />
-      <View style={{ padding: 16, gap: 8, backgroundColor: "#f1f5fe", borderBottomWidth: 1, borderColor: colors.border }}>
+      <View style={{ padding: 16, gap: 8, backgroundColor: colors.accent, borderBottomWidth: 1, borderColor: colors.border }}>
         <Row gap={6}><Globe size={15} color={colors.brand} /><Text style={{ fontSize: 12, fontWeight: "700", color: colors.brand }}>{t("whm").toUpperCase()}</Text></Row>
         <H1>{t("visaTitle")}</H1>
         <P muted>{t("visaSub")}</P>

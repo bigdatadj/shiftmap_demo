@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { Briefcase, LogIn, Search, Sparkles, UserRound } from "lucide-react-native";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import { CATEGORY_CHIPS, type ChipKey } from "@/lib/domain";
 import { useT, type TKey } from "@/lib/i18n";
 import { useSubscription } from "@/lib/subscription";
@@ -85,7 +86,7 @@ export function SignInCard({ title }: { title: string }) {
 }
 
 const TONES: Record<string, { bg: string; fg: string }> = {
-  a: { bg: "#e3ebfd", fg: colors.brand },
+  a: { bg: colors.accent, fg: colors.brand },
   b: { bg: colors.successSoft, fg: "#0b7a48" },
   c: { bg: colors.warningSoft, fg: colors.warningForeground },
   d: { bg: colors.destructiveSoft, fg: colors.destructive },
@@ -121,11 +122,11 @@ export function PremiumLock({ locked, label, onUnlock, children }: { locked: boo
 
 const styles = StyleSheet.create({
   role: { flex: 1, borderWidth: 1.5, borderColor: colors.border, borderRadius: radius.xl, padding: 14, gap: 4, backgroundColor: colors.card },
-  roleActive: { borderColor: colors.brand, backgroundColor: "#f3f6fe" },
+  roleActive: { borderColor: colors.brand, backgroundColor: colors.accent },
   roleTitle: { fontSize: 15, fontWeight: "700", color: colors.foreground, marginTop: 4 },
   roleDesc: { fontSize: 12, color: colors.mutedForeground },
   backdrop: { flex: 1, backgroundColor: "rgba(8,20,49,0.4)", justifyContent: "center", padding: 24 },
   dialog: { backgroundColor: colors.card, borderRadius: 22, padding: 22, gap: 8 },
-  dialogIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: "#edf2fe", alignItems: "center", justifyContent: "center", marginBottom: 4 },
+  dialogIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", marginBottom: 4 },
   unlock: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 10 },
 });

@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { Check, Sparkles } from "lucide-react-native";
 import { useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
+import { Text } from "@/components/Text";
 import Purchases, { PURCHASES_ERROR_CODE, type PurchasesError, type PurchasesPackage } from "react-native-purchases";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Card, H1, H2, Notice, P, Row, Screen } from "@/components/ui";
@@ -95,7 +96,7 @@ export default function Paywall() {
     <Screen>
       <Stack.Screen options={{ title: t("planAndBilling") }} />
       {f ? (
-        <Card style={{ gap: 6, borderColor: "#c3d3fa", backgroundColor: "#f6f8ff" }}>
+        <Card style={{ gap: 6, borderColor: colors.brand, backgroundColor: colors.accent }}>
           <Sparkles size={20} color={colors.brand} />
           <H2>{f.title}</H2>
           <P muted>{f.body}</P>
@@ -117,7 +118,7 @@ export default function Paywall() {
         const price = p.id === "free" ? "$0" : pkg?.product.priceString ?? (isLoading ? "…" : `A$${p.referencePriceAud}`);
         const intro = pkg?.product.introPrice;
         return (
-          <View key={p.id} style={{ borderRadius: radius.xxl, borderWidth: popular ? 1.5 : 1, borderColor: popular ? colors.brand : colors.border, backgroundColor: popular ? "#f6f8ff" : colors.card, padding: 18, gap: 10 }}>
+          <View key={p.id} style={{ borderRadius: radius.xxl, borderWidth: popular ? 1.5 : 1, borderColor: popular ? colors.brand : colors.border, backgroundColor: popular ? colors.accent : colors.card, padding: 18, gap: 10 }}>
             <Row style={{ justifyContent: "space-between" }}>
               <View>
                 <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground }}>{p.name}</Text>
