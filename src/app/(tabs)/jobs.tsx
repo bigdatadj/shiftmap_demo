@@ -2,8 +2,8 @@
 // (고용형태/거리/근무시간/최저 시급), ALL-first category chips, list/map toggle that keeps filters.
 // Newest first by default. Layout follows the final UI package; in list mode everything scrolls together.
 import { useQuery } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
-import { List, Map as MapIcon, MapPin, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { ChevronRight, List, Map as MapIcon, MapPin, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { AppHeader } from "@/components/AppHeader";
@@ -11,15 +11,17 @@ import { SignInCard } from "@/components/common";
 import { JobCard } from "@/components/JobCard";
 import { JobMap } from "@/components/JobMap";
 import { Text } from "@/components/Text";
-import { Chip, EmptyState, Input, Loading, Notice, P, Select } from "@/components/ui";
+import { Button, Chip, EmptyState, Input, Loading, Notice, P, Select } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { DISTANCES, EMPLOYMENT_TYPES, SHIFT_TIMES, type ChipKey, type EmploymentType, type Job, type ShiftTime } from "@/lib/domain";
 import { useT } from "@/lib/i18n";
 import {
   CATEGORY_CHIP_KEYS, EMPTY_FILTERS, filterJobs, hasPanelFilters, recentJobs, sortNewest, type BrowseFilters, type CategoryChip,
 } from "@/lib/job-browse";
+import { customJobs, hasPreferences, type JobMatch } from "@/lib/job-match";
 import { fetchActiveJobs, fetchSavedJobs } from "@/lib/jobs-api";
 import { useLocation } from "@/lib/location";
+import { fetchPreferences } from "@/lib/preferences-api";
 import { useRecentJobs } from "@/lib/recent-jobs";
 import { supabaseConfigured } from "@/lib/supabase";
 import { colors, radius, shadow } from "@/lib/theme";
@@ -64,24 +66,37 @@ export default function Jobs() {
     queryFn: () => fetchSavedJobs(user!.id),
   });
 
+  const prefsQ = useQuery({
+    queryKey: ["preferences", user?.id],
+    enabled: supabaseConfigured && !!user && isSeeker,
+    queryFn: () => fetchPreferences(user!.id),
+  });
+  const prefsSet = !!prefsQ.data && hasPreferences(prefsQ.data.prefs, prefsQ.data.regions);
+  // 맞춤공고: real matches only, unique by job id, ranked by matches then newest (src/lib/job-match.ts)
+  const matches = useMemo(
+    () => (prefsQ.data ? customJobs(active.data ?? [], prefsQ.data.prefs, prefsQ.data.regions) : []),
+    [active.data, prefsQ.data],
+  );
+  const matchById = useMemo(() => new Map(matches.map((m) => [m.job.id, m as JobMatch<Job>])), [matches]);
+
   const source: Job[] = useMemo(() => {
     if (tab === "scrap") return scrap.data ?? [];
     if (tab === "recent") return recentJobs(active.data ?? [], recent);
-    if (tab === "custom") return []; // needs saved preferences (bundle 03/04) — never guessed
+    if (tab === "custom") return matches.map((m) => m.job);
     return sortNewest(active.data ?? []);
-  }, [tab, scrap.data, active.data, recent]);
+  }, [tab, scrap.data, active.data, recent, matches]);
 
   const list = useMemo(() => filterJobs(source, filters, distanceKm), [source, filters, distanceKm]);
   const panelCount = [filters.employmentType, filters.workHours, filters.minPay > 0 ? filters.minPay : null, filters.maxKm].filter((v) => v !== null).length;
-  const loading = tab === "custom" ? false : tab === "scrap" ? scrap.isLoading : active.isLoading;
-  const failed = tab === "scrap" ? scrap.isError : active.isError;
+  const loading = tab === "custom" ? active.isLoading || prefsQ.isLoading : tab === "scrap" ? scrap.isLoading : active.isLoading;
+  const failed = tab === "scrap" ? scrap.isError : tab === "custom" ? active.isError || prefsQ.isError : active.isError;
   const refetch = () => void (tab === "scrap" ? scrap.refetch() : active.refetch());
   const selected = activeId ? list.find((j) => j.id === activeId) : undefined;
   const needsSignIn = tab === "scrap" && !user;
 
   const catLabel = (c: CategoryChip) =>
     c === "All" ? "ALL" : c === "Hospitality" ? t("chipHospitality") : c === "Care" ? t("chipCare") : chip(c as ChipKey);
-  const empty = tab === "custom" ? t("customEmpty") : tab === "scrap" ? t("scrapEmpty") : tab === "recent" ? t("recentEmpty") : t("noJobs");
+  const empty = tab === "custom" ? (prefsSet ? t("customEmpty") : t("customNoPrefs")) : tab === "scrap" ? t("scrapEmpty") : tab === "recent" ? t("recentEmpty") : t("noJobs");
   const filterLabel = `${panelOpen ? t("closeFilters") : t("openFilters")}${panelCount > 0 ? ` · ${panelCount}` : ""}`;
 
   // Search, filters and chips — shared by list (scrolls with the cards) and map (fixed above the map).
@@ -212,7 +227,31 @@ export default function Jobs() {
         {t("jobsListLabel")}
         {!loading && !needsSignIn && <Text style={styles.listCount}>{`  ${list.length}`}</Text>}
       </Text>
-      <Text style={styles.sort}>{t("sortNewest")}</Text>
+      {tab === "custom" && prefsSet ? (
+        <Pressable onPress={() => router.push("/preferences")} accessibilityRole="button" hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+          <Text style={styles.sortLink}>{t("prefsTitle")}</Text>
+          <ChevronRight size={14} color={colors.brandStrong} />
+        </Pressable>
+      ) : (
+        <Text style={styles.sort}>{t("sortNewest")}</Text>
+      )}
+    </View>
+  );
+
+  const emptyView = loading ? (
+    <Loading />
+  ) : failed ? (
+    <Notice tone="error">{t("jobsLoadError")}</Notice>
+  ) : (
+    <View style={{ gap: 12 }}>
+      <EmptyState text={empty} />
+      {tab === "custom" && (
+        <Button
+          variant={prefsSet ? "outline" : "primary"}
+          title={prefsSet ? t("prefsTitle") : t("setPrefsCta")}
+          onPress={() => router.push("/preferences")}
+        />
+      )}
     </View>
   );
 
@@ -259,25 +298,27 @@ export default function Jobs() {
           contentContainerStyle={{ paddingBottom: 40 }}
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
           refreshControl={<RefreshControl refreshing={active.isRefetching || scrap.isRefetching} onRefresh={refetch} />}
-          renderItem={({ item }) => <View style={{ paddingHorizontal: 20 }}><JobCard job={item} /></View>}
-          ListEmptyComponent={
+          renderItem={({ item }) => (
             <View style={{ paddingHorizontal: 20 }}>
-              {loading ? <Loading /> : failed ? <Notice tone="error">{t("jobsLoadError")}</Notice> : <EmptyState text={empty} />}
+              <JobCard job={item} match={tab === "custom" ? matchById.get(item.id) : undefined} />
             </View>
-          }
+          )}
+          ListEmptyComponent={<View style={{ paddingHorizontal: 20 }}>{emptyView}</View>}
         />
       ) : (
         <View style={{ flex: 1 }}>
           {controls}
           <View style={{ flex: 1, paddingHorizontal: 20, paddingBottom: 16, gap: 10 }}>
             <JobMap jobs={list} activeId={activeId} onSelect={setActiveId} style={{ flex: 1 }} />
-            {!loading && list.length === 0 && <Notice tone="info">{empty}</Notice>}
+            {!loading && list.length === 0 && (
+              tab === "custom" && !prefsSet ? emptyView : <Notice tone="info">{empty}</Notice>
+            )}
             {selected && (
               <View>
                 <Pressable onPress={() => setActiveId(null)} style={styles.closeCard} accessibilityLabel={t("close")}>
                   <X size={14} color={colors.foreground} />
                 </Pressable>
-                <JobCard job={selected} active />
+                <JobCard job={selected} active match={tab === "custom" ? matchById.get(selected.id) : undefined} />
               </View>
             )}
           </View>
@@ -322,5 +363,6 @@ const styles = StyleSheet.create({
   listLabel: { fontSize: 15, fontWeight: "700", color: colors.foreground },
   listCount: { fontSize: 15, fontWeight: "700", color: colors.brandStrong },
   sort: { fontSize: 13, color: colors.mutedForeground },
+  sortLink: { fontSize: 13, fontWeight: "700", color: colors.brandStrong },
   closeCard: { position: "absolute", right: 8, top: -10, zIndex: 2, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
 });

@@ -1,7 +1,7 @@
 // White top bar used by the seeker tabs: title (or the Shift Map wordmark) + search / notifications / menu.
 import { router, type Href } from "expo-router";
 import {
-  Bell, Bookmark, Briefcase, ChevronRight, FileText, FileUser, Globe, Map as MapIcon, Menu, MessageSquareText, Search, UserRound, type LucideIcon,
+  Bell, Bookmark, Briefcase, ChevronRight, FileText, FileUser, Globe, Map as MapIcon, Menu, MessageSquareText, Search, SlidersHorizontal, UserRound, type LucideIcon,
 } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -49,6 +49,7 @@ export function AppMenu({ visible, onClose }: { visible: boolean; onClose: () =>
     { icon: FileText, label: "quickApplications", href: "/applications" },
     { icon: Bookmark, label: "savedJobs", href: "/saved" },
     { icon: FileUser, label: "myResume", href: "/resume" },
+    { icon: SlidersHorizontal, label: "prefsTitle", href: "/preferences" },
     { icon: UserRound, label: "myProfile", href: "/profile" },
     { icon: MessageSquareText, label: "tabMessages", href: "/messages" },
   ];

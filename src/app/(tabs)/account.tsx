@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Constants from "expo-constants";
 import { router, type Href } from "expo-router";
 import {
-  ArrowRight, Bookmark, Building2, ChevronRight, CreditCard, FileText, Globe, Languages, LogIn, LogOut, MessageSquareText, Search, ShieldCheck,
+  ArrowRight, Bookmark, Building2, ChevronRight, CreditCard, FileText, Globe, Languages, LogIn, LogOut, MessageSquareText, Search, ShieldCheck, SlidersHorizontal,
   Trash2, UserRound, type LucideIcon,
 } from "lucide-react-native";
 import { useState } from "react";
@@ -143,6 +143,7 @@ export default function Account() {
             {user && isSeeker && (
               <>
                 <SettingRow icon={FileText} label={t("myResume")} onPress={() => router.push("/resume")} />
+                <SettingRow icon={SlidersHorizontal} label={t("prefsTitle")} onPress={() => router.push("/preferences")} />
                 <SettingRow icon={UserRound} label={t("myProfile")} onPress={() => router.push("/profile")} />
                 <SettingRow icon={Bookmark} label={t("savedJobs")} onPress={() => router.push("/saved")} />
                 <SettingRow icon={Globe} label={t("visaExtensionJobs")} onPress={() => router.push("/visa-extension")} />

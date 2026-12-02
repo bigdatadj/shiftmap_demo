@@ -2,11 +2,13 @@
 // Badges: only facts the platform has checked (verified business). No "visa OK" style badges.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { ArrowRight, Bookmark, Briefcase, CalendarDays, ChevronRight, Clock, MapPin, ShieldCheck } from "lucide-react-native";
+import { ArrowRight, Bookmark, Briefcase, CalendarDays, Check, ChevronDown, ChevronRight, ChevronUp, Clock, MapPin, ShieldCheck } from "lucide-react-native";
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useAuth } from "@/lib/auth";
 import type { Job } from "@/lib/domain";
-import { useT } from "@/lib/i18n";
+import { useT, type TKey } from "@/lib/i18n";
+import { topReasons, type JobMatch, type Reason } from "@/lib/job-match";
 import { fetchSavedJobIds, setSaved } from "@/lib/jobs-api";
 import { useLocation } from "@/lib/location";
 import { useSubscription } from "@/lib/subscription";
@@ -59,7 +61,7 @@ function ScrapButton({ job }: { job: Job }) {
   );
 }
 
-export function JobCard({ job, active }: { job: Job; active?: boolean }) {
+export function JobCard({ job, active, match }: { job: Job; active?: boolean; match?: JobMatch<Job> }) {
   const { t, cat, emp, shiftL } = useT();
   const { distanceKm } = useLocation();
   const km = distanceKm(job);
@@ -82,6 +84,7 @@ export function JobCard({ job, active }: { job: Job; active?: boolean }) {
       </Row>
       <Text numberOfLines={2} style={styles.title}>{job.title}</Text>
       <Text numberOfLines={1} style={styles.business}>{job.business}</Text>
+      {match && <MatchReasons match={match} />}
 
       <Row style={{ justifyContent: "space-between", alignItems: "flex-end", marginTop: 12 }}>
         <Pay job={job} size={22} />
@@ -135,6 +138,59 @@ export function JobMiniCard({ job, width = 300 }: { job: Job; width?: number }) 
   );
 }
 
+// ---------------------------------------------------------------- 맞춤공고 reasons (no scores)
+const REASON_ORDER: Reason["kind"][] = ["region", "category", "pay", "hours", "employment"];
+const DETAIL_LABEL: Record<Reason["kind"], TKey> = {
+  region: "matchArea", category: "matchCategory", pay: "matchPay", hours: "matchHours", employment: "matchEmployment",
+};
+const SHORT_LABEL: Record<Exclude<Reason["kind"], "region">, TKey> = {
+  category: "reasonCategory", pay: "reasonPay", hours: "reasonHours", employment: "reasonEmployment",
+};
+
+const kmText = (km?: number) => (km == null ? "" : km < 1 ? "<1km" : `${km}km`);
+
+function reasonText(r: Reason, t: (k: TKey) => string) {
+  return r.kind === "region" ? `${r.regionLabel} ${kmText(r.km)}` : t(SHORT_LABEL[r.kind]);
+}
+
+function MatchReasons({ match }: { match: JobMatch<Job> }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const top = topReasons(match.reasons);
+  const Chevron = open ? ChevronUp : ChevronDown;
+  return (
+    <View style={{ marginTop: 10, gap: 8 }}>
+      <Row gap={6} wrap>
+        {top.map((r) => (
+          <View key={r.kind} style={styles.reason}>
+            <Check size={12} color={colors.brandStrong} strokeWidth={2.6} />
+            <Text style={styles.reasonText} numberOfLines={1}>{reasonText(r, t)}</Text>
+          </View>
+        ))}
+        {match.regionLabels.length > 1 && (
+          <Text style={styles.regionTags} numberOfLines={1}>{match.regionLabels.join(" · ")}</Text>
+        )}
+      </Row>
+      <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 2, alignSelf: "flex-start" }}>
+        <Text style={styles.why}>{t("whyThisJob")}</Text>
+        <Chevron size={14} color={colors.mutedForeground} />
+      </Pressable>
+      {open && (
+        <View style={styles.whyBox}>
+          {[...match.reasons].sort((a, b) => REASON_ORDER.indexOf(a.kind) - REASON_ORDER.indexOf(b.kind)).map((r) => (
+            <Row key={r.kind} style={{ justifyContent: "space-between" }}>
+              <Text style={styles.whyLabel}>{r.kind === "region" ? `${t(DETAIL_LABEL[r.kind])} · ${r.regionLabel} ${kmText(r.km)}` : t(DETAIL_LABEL[r.kind])}</Text>
+              <Text style={[styles.whyStatus, r.status === "match" ? { color: colors.brandStrong } : r.status === "miss" ? { color: colors.mutedForeground } : { color: colors.warningForeground }]}>
+                {t(`matchStatus_${r.status}` as TKey)}
+              </Text>
+            </Row>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 function Pay({ job, size }: { job: Job; size: number }) {
   const { t } = useT();
   const pay = payText(job);
@@ -176,4 +232,11 @@ const styles = StyleSheet.create({
   miniFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderColor: colors.border },
   miniMeta: { flex: 1, fontSize: 13, color: colors.mutedForeground },
   miniLink: { fontSize: 13, fontWeight: "700", color: colors.brandStrong },
+  reason: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 4, maxWidth: "100%" },
+  reasonText: { fontSize: 12.5, fontWeight: "700", color: colors.brandStrong },
+  regionTags: { fontSize: 12.5, color: colors.mutedForeground },
+  why: { fontSize: 13, fontWeight: "600", color: colors.mutedForeground },
+  whyBox: { backgroundColor: colors.background, borderRadius: radius.lg, padding: 12, gap: 8 },
+  whyLabel: { fontSize: 13.5, color: colors.foreground, flexShrink: 1 },
+  whyStatus: { fontSize: 13, fontWeight: "700" },
 });

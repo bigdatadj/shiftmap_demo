@@ -181,7 +181,12 @@ export function Checkbox({ label, value, onChange }: { label: string; value: boo
 /** Pill chip used for quick filters and multi-select. */
 export function Chip({ label, active, onPress, icon }: { label: string; active?: boolean; onPress?: () => void; icon?: string }) {
   return (
-    <Pressable onPress={onPress} style={[styles.chip, active && { backgroundColor: colors.brand, borderColor: colors.brand }]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!active }}
+      style={[styles.chip, active && { backgroundColor: colors.brand, borderColor: colors.brand }]}
+    >
       {icon ? <Text style={{ fontSize: 13 }}>{icon}</Text> : null}
       <Text style={[styles.chipText, active && { color: "#fff" }]}>{label}</Text>
     </Pressable>

@@ -12,6 +12,7 @@ export const APP_ROUTES = [
   "employer/business",
   "employer/staff",
   "profile",
+  "preferences",
   "saved",
   "visa-extension",
   "paywall",
