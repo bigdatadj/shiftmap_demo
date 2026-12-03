@@ -1,15 +1,18 @@
 // 채용공고 (S-02) — 전체/맞춤/스크랩/최근 본 tabs, two independent search fields, "필터 열기" panel
 // (고용형태/거리/근무시간/최저 시급), ALL-first category chips, list/map toggle that keeps filters.
 // Newest first by default. Layout follows the final UI package; in list mode everything scrolls together.
+// 3차 지도: one search area at a time — a saved-region chip (map only), GPS (temporary, list + map,
+// never mixed with or saved over the saved regions) or "이 지역 재검색". 0 results widen only this
+// search by 10 km steps, up to +30 km (src/lib/map-search.ts).
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronRight, List, Map as MapIcon, MapPin, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react-native";
+import { ChevronRight, List, LocateFixed, Map as MapIcon, MapPin, Plus, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { AppHeader } from "@/components/AppHeader";
 import { SignInCard } from "@/components/common";
 import { JobCard } from "@/components/JobCard";
-import { JobMap } from "@/components/JobMap";
+import { JobMap, type MapArea } from "@/components/JobMap";
 import { Text } from "@/components/Text";
 import { Button, Chip, EmptyState, Input, Loading, Notice, P, Select } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -21,6 +24,7 @@ import {
 import { customJobs, hasPreferences, type JobMatch } from "@/lib/job-match";
 import { fetchActiveJobs, fetchSavedJobs } from "@/lib/jobs-api";
 import { useLocation } from "@/lib/location";
+import { GPS_RADIUS_KM, isInAustralia, searchArea, visibleRadiusKm, type LatLng, type MapRegion } from "@/lib/map-search";
 import { fetchPreferences } from "@/lib/preferences-api";
 import { useRecentJobs } from "@/lib/recent-jobs";
 import { supabaseConfigured } from "@/lib/supabase";
@@ -31,12 +35,14 @@ type ViewMode = "list" | "map";
 const TABS: Tab[] = ["all", "custom", "scrap", "recent"];
 const TAB_LABEL = { all: "jobsTabAll", custom: "jobsTabCustom", scrap: "jobsTabScrap", recent: "jobsTabRecent" } as const;
 const MIN_PAYS = [25, 28, 30, 35, 40];
+/** Search area: saved-region chip (map), all jobs, or GPS (temporary). */
+type AreaPick = { kind: "all" } | { kind: "region"; id: string } | { kind: "gps"; center: LatLng };
 
 export default function Jobs() {
   const { t, emp, shiftL, chip } = useT();
   const params = useLocalSearchParams<{ tab?: Tab; view?: ViewMode; q?: string; loc?: string }>();
   const { user, isSeeker } = useAuth();
-  const { coords, distanceKm, status, requestLocation } = useLocation();
+  const { coords, distanceKm, status, requestLocation, locating } = useLocation();
   const { entries: recent } = useRecentJobs();
 
   const [tab, setTab] = useState<Tab>(TABS.includes(params.tab as Tab) ? (params.tab as Tab) : "all");
@@ -44,6 +50,9 @@ export default function Jobs() {
   const [filters, setFilters] = useState<BrowseFilters>({ ...EMPTY_FILTERS, keyword: params.q ?? "", region: params.loc ?? "" });
   const [panelOpen, setPanelOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [pick, setPick] = useState<AreaPick | null>(null); // null = default for the tab
+  const [moved, setMoved] = useState<{ center: LatLng; radiusKm: number } | null>(null); // 이 지역 재검색
+  const [gpsNote, setGpsNote] = useState<"outside" | "denied" | null>(null);
   const set = (patch: Partial<BrowseFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
   // Deep links from Home / MY (지도검색 → view=map, 맞춤공고 → tab=custom, header search → q/loc).
@@ -86,18 +95,72 @@ export default function Jobs() {
     return sortNewest(active.data ?? []);
   }, [tab, scrap.data, active.data, recent, matches]);
 
-  const list = useMemo(() => filterJobs(source, filters, distanceKm), [source, filters, distanceKm]);
+  const filtered = useMemo(() => filterJobs(source, filters, distanceKm), [source, filters, distanceKm]);
+
+  // ---- search area (3차)
+  const regions = useMemo(() => prefsQ.data?.regions ?? [], [prefsQ.data]);
+  const gps = pick?.kind === "gps" ? pick : null;
+  const defaultPick: AreaPick = tab === "custom" && regions.length ? { kind: "region", id: regions[0].id } : { kind: "all" };
+  const chosen: AreaPick = pick && (pick.kind !== "region" || regions.some((r) => r.id === pick.id)) ? pick : defaultPick;
+  const chosenRegion = chosen.kind === "region" ? regions.find((r) => r.id === chosen.id) : undefined;
+  const baseArea: MapArea | null = gps
+    ? { kind: "gps", center: gps.center, radiusKm: GPS_RADIUS_KM, extraKm: 0 }
+    : view === "map" && chosenRegion
+      ? { kind: "region", center: chosenRegion, radiusKm: chosenRegion.radiusKm, extraKm: 0 }
+      : null;
+  // 이 지역 재검색 is a map-only refinement; switching to the list drops it.
+  const wantArea: MapArea | null = view === "map" && moved ? { kind: "moved", ...moved, extraKm: 0 } : baseArea;
+  // 맞춤 with one area (region chip, GPS, 재검색): the other saved conditions still apply, the area
+  // replaces the saved-region condition. Reasons then never mention a saved region.
+  const areaMatches = useMemo(() => {
+    if (tab !== "custom" || !prefsQ.data || !prefsSet) return [];
+    const p = prefsQ.data.prefs;
+    const jobs = active.data ?? [];
+    return hasPreferences(p, []) ? customJobs(jobs, p, []) : sortNewest(jobs).map((job) => ({ job, reasons: [], regionLabels: [], matches: 0, misses: 0 }));
+  }, [tab, prefsQ.data, prefsSet, active.data]);
+  const areaMatchById = useMemo(() => new Map(areaMatches.map((m) => [m.job.id, m as JobMatch<Job>])), [areaMatches]);
+  const areaSource = useMemo(
+    () => (tab === "custom" ? filterJobs(areaMatches.map((m) => m.job), filters, distanceKm) : filtered),
+    [tab, areaMatches, filtered, filters, distanceKm],
+  );
+  const areaResult = useMemo(
+    () => (wantArea ? searchArea(areaSource, wantArea.center, wantArea.radiusKm) : null),
+    [areaSource, wantArea?.kind, wantArea?.center.latitude, wantArea?.center.longitude, wantArea?.radiusKm], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const area: MapArea | null = wantArea && areaResult ? { ...wantArea, extraKm: areaResult.extraKm } : null;
+  const list = areaResult ? areaResult.jobs : filtered;
+
+  const choose = (p: AreaPick | null) => { setPick(p); setMoved(null); setActiveId(null); setGpsNote(null); };
+  const toggleGps = async () => {
+    if (gps) return choose(null); // back to the saved-area search
+    const c = await requestLocation();
+    if (!c) return setGpsNote("denied");
+    if (!isInAustralia(c)) return setGpsNote("outside"); // keep the saved-area search
+    choose({ kind: "gps", center: c });
+  };
+  const research = (r: MapRegion) => {
+    setMoved({ center: { latitude: r.latitude, longitude: r.longitude }, radiusKm: baseArea?.radiusKm ?? visibleRadiusKm(r) });
+    setActiveId(null);
+  };
   const panelCount = [filters.employmentType, filters.workHours, filters.minPay > 0 ? filters.minPay : null, filters.maxKm].filter((v) => v !== null).length;
   const loading = tab === "custom" ? active.isLoading || prefsQ.isLoading : tab === "scrap" ? scrap.isLoading : active.isLoading;
   const failed = tab === "scrap" ? scrap.isError : tab === "custom" ? active.isError || prefsQ.isError : active.isError;
   const refetch = () => void (tab === "scrap" ? scrap.refetch() : active.refetch());
   const selected = activeId ? list.find((j) => j.id === activeId) : undefined;
+  const matchFor = (id: string) => (tab !== "custom" ? undefined : areaResult ? areaMatchById.get(id) : matchById.get(id));
   const needsSignIn = tab === "scrap" && !user;
 
   const catLabel = (c: CategoryChip) =>
     c === "All" ? "ALL" : c === "Hospitality" ? t("chipHospitality") : c === "Care" ? t("chipCare") : chip(c as ChipKey);
   const empty = tab === "custom" ? (prefsSet ? t("customEmpty") : t("customNoPrefs")) : tab === "scrap" ? t("scrapEmpty") : tab === "recent" ? t("recentEmpty") : t("noJobs");
   const filterLabel = `${panelOpen ? t("closeFilters") : t("openFilters")}${panelCount > 0 ? ` · ${panelCount}` : ""}`;
+
+  // 0 results → widened for this search only; still nothing at +30 km → suggest other filters/areas.
+  const areaNotice = loading || !areaResult || (tab === "custom" && !prefsSet) ? null : areaResult.exhausted ? (
+    <Notice tone="info">{t("areaNone", { km: areaResult.radiusKm + areaResult.extraKm })}</Notice>
+  ) : areaResult.extraKm > 0 ? (
+    <Notice tone="info">{t("areaWidened", { base: areaResult.radiusKm, km: areaResult.radiusKm + areaResult.extraKm })}</Notice>
+  ) : null;
 
   // Search, filters and chips — shared by list (scrolls with the cards) and map (fixed above the map).
   const controls = (
@@ -210,10 +273,42 @@ export default function Jobs() {
 
       <View style={styles.toggleWrap}>
         <View style={styles.toggle} accessibilityRole="tablist">
-          <ToggleOption icon={List} label={t("list")} on={view === "list"} onPress={() => { setView("list"); setActiveId(null); }} />
+          <ToggleOption icon={List} label={t("list")} on={view === "list"} onPress={() => { setView("list"); setActiveId(null); setMoved(null); }} />
           <ToggleOption icon={MapIcon} label={t("map")} on={view === "map"} onPress={() => { setView("map"); setActiveId(null); }} />
         </View>
       </View>
+
+      {/* 검색 지역: 내 위치 (GPS, temporary) + saved-region chips on the map */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.areaRow}>
+        <Pressable
+          onPress={toggleGps}
+          accessibilityRole="button"
+          accessibilityState={{ selected: !!gps, busy: locating }}
+          style={[styles.areaChip, !!gps && styles.areaChipOn]}
+        >
+          <LocateFixed size={14} color={gps ? "#fff" : colors.brandStrong} />
+          <Text style={[styles.areaChipText, !!gps && { color: "#fff" }]}>{t("myLocation")}</Text>
+          {!!gps && <X size={13} color="#fff" />}
+        </Pressable>
+        {view === "map" && !(tab === "custom" && regions.length > 0) && (
+          <Chip label={t("areaAll")} active={!gps && chosen.kind === "all"} onPress={() => choose({ kind: "all" })} />
+        )}
+        {view === "map" && regions.map((r) => (
+          <Chip key={r.id} label={r.label} active={!gps && chosen.kind === "region" && chosen.id === r.id} onPress={() => choose({ kind: "region", id: r.id })} />
+        ))}
+        {view === "map" && isSeeker && regions.length === 0 && (
+          <Pressable onPress={() => router.push("/preferences")} accessibilityRole="button" style={styles.areaChip}>
+            <Plus size={14} color={colors.brandStrong} />
+            <Text style={styles.areaChipText}>{t("areaAdd")}</Text>
+          </Pressable>
+        )}
+      </ScrollView>
+
+      {gpsNote && (
+        <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+          <Notice tone="info">{t(gpsNote === "outside" ? "gpsOutsideAu" : "gpsDenied")}</Notice>
+        </View>
+      )}
 
       {status === "denied" && filters.maxKm !== null && (
         <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}><Notice tone="info">{t("locationDenied")}</Notice></View>
@@ -224,7 +319,7 @@ export default function Jobs() {
   const listHead = (
     <View style={styles.listHead}>
       <Text style={styles.listLabel}>
-        {t("jobsListLabel")}
+        {gps ? t("gpsListLabel", { km: GPS_RADIUS_KM + (area?.extraKm ?? 0) }) : t("jobsListLabel")}
         {!loading && !needsSignIn && <Text style={styles.listCount}>{`  ${list.length}`}</Text>}
       </Text>
       {tab === "custom" && prefsSet ? (
@@ -266,7 +361,7 @@ export default function Jobs() {
             return (
               <Pressable
                 key={k}
-                onPress={() => { setTab(k); setActiveId(null); }}
+                onPress={() => { setTab(k); setActiveId(null); setMoved(null); if (!gps) setPick(null); }}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
                 style={[styles.tab, on && styles.tabOn]}
@@ -293,6 +388,7 @@ export default function Jobs() {
               {controls}
               {listHead}
               {tab === "recent" && list.length > 0 && <P small muted style={{ paddingHorizontal: 20, marginBottom: 10 }}>{t("recentNote")}</P>}
+              {areaNotice && <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>{areaNotice}</View>}
             </>
           }
           contentContainerStyle={{ paddingBottom: 40 }}
@@ -300,17 +396,27 @@ export default function Jobs() {
           refreshControl={<RefreshControl refreshing={active.isRefetching || scrap.isRefetching} onRefresh={refetch} />}
           renderItem={({ item }) => (
             <View style={{ paddingHorizontal: 20 }}>
-              <JobCard job={item} match={tab === "custom" ? matchById.get(item.id) : undefined} />
+              <JobCard job={item} match={matchFor(item.id)} />
             </View>
           )}
-          ListEmptyComponent={<View style={{ paddingHorizontal: 20 }}>{emptyView}</View>}
+          ListEmptyComponent={areaResult?.exhausted ? undefined : <View style={{ paddingHorizontal: 20 }}>{emptyView}</View>}
         />
       ) : (
         <View style={{ flex: 1 }}>
           {controls}
           <View style={{ flex: 1, paddingHorizontal: 20, paddingBottom: 16, gap: 10 }}>
-            <JobMap jobs={list} activeId={activeId} onSelect={setActiveId} style={{ flex: 1 }} />
-            {!loading && list.length === 0 && (
+            <JobMap
+              jobs={list}
+              activeId={activeId}
+              onSelect={setActiveId}
+              style={{ flex: 1 }}
+              area={area}
+              onLocate={toggleGps}
+              locateActive={!!gps}
+              onResearch={research}
+            />
+            {areaNotice}
+            {!loading && list.length === 0 && !areaResult && (
               tab === "custom" && !prefsSet ? emptyView : <Notice tone="info">{empty}</Notice>
             )}
             {selected && (
@@ -318,7 +424,7 @@ export default function Jobs() {
                 <Pressable onPress={() => setActiveId(null)} style={styles.closeCard} accessibilityLabel={t("close")}>
                   <X size={14} color={colors.foreground} />
                 </Pressable>
-                <JobCard job={selected} active match={tab === "custom" ? matchById.get(selected.id) : undefined} />
+                <JobCard job={selected} active match={matchFor(selected.id)} />
               </View>
             )}
           </View>
@@ -364,5 +470,9 @@ const styles = StyleSheet.create({
   listCount: { fontSize: 15, fontWeight: "700", color: colors.brandStrong },
   sort: { fontSize: 13, color: colors.mutedForeground },
   sortLink: { fontSize: 13, fontWeight: "700", color: colors.brandStrong },
+  areaRow: { gap: 8, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8 },
+  areaChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  areaChipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  areaChipText: { fontSize: 13.5, fontWeight: "700", color: colors.brandStrong },
   closeCard: { position: "absolute", right: 8, top: -10, zIndex: 2, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
 });
